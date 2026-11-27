@@ -1,0 +1,282 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<title>SIM #001</title>
+<style>
+@font-face{font-family:Bricolage;src:url(/node_modules/@fontsource/bricolage-grotesque/files/bricolage-grotesque-latin-800-normal.woff2) format("woff2");font-weight:800}
+@font-face{font-family:Bricolage;src:url(/node_modules/@fontsource/bricolage-grotesque/files/bricolage-grotesque-latin-600-normal.woff2) format("woff2");font-weight:600}
+@font-face{font-family:Inter;src:url(/node_modules/@fontsource/inter/files/inter-latin-600-normal.woff2) format("woff2");font-weight:600}
+@font-face{font-family:Inter;src:url(/node_modules/@fontsource/inter/files/inter-latin-800-normal.woff2) format("woff2");font-weight:800}
+@font-face{font-family:Mono;src:url(/node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-800-normal.woff2) format("woff2");font-weight:800}
+@font-face{font-family:Mono;src:url(/node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-600-normal.woff2) format("woff2");font-weight:600}
+html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:#000}
+#stage{position:absolute;inset:0}
+canvas{display:block}
+.hud{position:absolute;inset:0;pointer-events:none;color:#fff;font-family:Inter,sans-serif}
+.top{position:absolute;left:50px;right:50px;top:140px;display:flex;flex-direction:column;align-items:center;gap:18px;text-align:center}
+.tag{font:600 30px Mono,monospace;letter-spacing:.12em;color:#ffd166;background:rgba(0,0,0,.45);padding:8px 20px;border-radius:12px}
+.title{font:800 70px/1.04 Bricolage,sans-serif;letter-spacing:-.01em;text-shadow:0 4px 0 rgba(0,0,0,.55),0 0 30px rgba(0,0,0,.45)}
+.title em{font-style:normal;color:#ffd166}
+.meter{position:absolute;left:60px;top:640px;background:rgba(8,14,24,.72);border:3px solid rgba(255,255,255,.18);border-radius:26px;padding:18px 28px 20px;min-width:440px}
+.meter .k{font:600 26px Mono,monospace;letter-spacing:.14em;color:#9fb3c8}
+.meter .v{font:800 84px/1 Mono,monospace;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin-top:6px}
+.meter .u{font:800 44px Mono,monospace;color:#ffd166;margin-left:10px}
+.meter .x{font:600 30px Mono,monospace;color:#9fb3c8;margin-top:8px;font-variant-numeric:tabular-nums}
+.clock{position:absolute;right:60px;top:640px;background:rgba(8,14,24,.72);border:3px solid rgba(255,255,255,.18);border-radius:26px;padding:18px 26px;text-align:right}
+.clock .k{font:600 26px Mono,monospace;letter-spacing:.14em;color:#9fb3c8}
+.clock .v{font:800 64px/1 Mono,monospace;margin-top:6px;font-variant-numeric:tabular-nums}
+.toast{position:absolute;left:70px;right:70px;bottom:350px;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
+.toast .name{font:800 64px/1.05 Bricolage,sans-serif;background:#ffd166;color:#14100a;padding:10px 30px 14px;border-radius:20px;box-shadow:0 10px 0 rgba(0,0,0,.35)}
+.toast .size{font:800 40px Mono,monospace;color:#ffd166;background:rgba(8,14,24,.8);padding:6px 18px;border-radius:12px}
+.toast .line{font:800 48px/1.2 Inter,sans-serif;background:rgba(8,14,24,.8);padding:12px 26px;border-radius:18px;max-width:900px}
+.rule{position:absolute;left:50%;top:860px;transform:translateX(-50%);font:600 38px Inter,sans-serif;background:rgba(8,14,24,.78);padding:14px 26px;border-radius:16px;white-space:nowrap}
+.end{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:30px;text-align:center;padding:0 80px;background:rgba(3,6,12,.62)}
+.end .big{font:800 92px/1.05 Bricolage,sans-serif;text-shadow:0 4px 0 rgba(0,0,0,.6)}
+.end .big em{font-style:normal;color:#ffd166}
+.end .small{font:800 46px Inter,sans-serif;color:#cfe0ee}
+.end .cta{font:800 44px Mono,monospace;color:#14100a;background:#ffd166;padding:14px 30px;border-radius:18px}
+</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+</head><body>
+<div id="stage"></div>
+<div class="hud">
+  <div class="top"><div class="tag">SIM #001</div>
+    <div class="title">You <em>double in size</em><br>every second.<br>When are you bigger<br>than Earth?</div></div>
+  <div class="meter"><div class="k">YOUR HEIGHT</div><div><span class="v" id="hv">1.70</span><span class="u" id="hu">m</span></div><div class="x" id="hx">×1</div></div>
+  <div class="clock"><div class="k">TIME</div><div class="v" id="tv">0.0 s</div></div>
+  
+  <div class="toast" id="toast"><div class="name" id="tn"></div><div class="size" id="ts"></div><div class="line" id="tl"></div></div>
+  <div class="end" id="end"><div class="big">Bigger than Earth<br>at <em>22.8 s</em>.</div><div class="small">Keep going and you're<br>1 light-year tall at 52 s.</div><div class="cta">FOLLOW FOR SIM #002</div></div>
+</div>
+<script type="module">
+import * as THREE from "three";
+const W=1080,H=1920, H0=1.7, R=6.371e6;
+const DURATION=36;
+const CHECK=[
+ {t:2.23, name:"Your house", size:"8 m", line:"Through the roof. Literally."},
+ {t:5.77, name:"Statue of Liberty", size:"93 m", line:"She comes up to your knee."},
+ {t:7.6,  name:"Eiffel Tower", size:"330 m", line:"Paris is now a carpet."},
+ {t:8.93, name:"Burj Khalifa", size:"828 m", line:"Tallest building on Earth. Ankle-high."},
+ {t:12.35,name:"Mount Everest", size:"8,849 m", line:"Planes now fly past your shins."},
+ {t:17.84,name:"Space Station orbit", size:"400 km", line:"Your head is in space."},
+ {t:22.84,name:"Planet Earth", size:"12,742 km", line:"You are now bigger than Earth."},
+ {t:27.75,name:"The Moon's orbit", size:"384,400 km", line:"You could catch the Moon."},
+ {t:29.6, name:"The Sun", size:"1,390,000 km", line:"Bigger than the Sun. 30 seconds in."},
+];
+const smooth=(a,b,x)=>{x=Math.min(1,Math.max(0,(x-a)/(b-a)));return x*x*(3-2*x)};
+const lerp=(a,b,k)=>a+(b-a)*k;
+
+const renderer=new THREE.WebGLRenderer({antialias:true,logarithmicDepthBuffer:true,preserveDrawingBuffer:true});
+renderer.setSize(W,H); renderer.setPixelRatio(1);
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.outputColorSpace=THREE.SRGBColorSpace;
+document.getElementById("stage").appendChild(renderer.domElement);
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(42,W/H,1e-4,1e7);
+
+// lights
+const hemi=new THREE.HemisphereLight(0xcfe8ff,0x4a6b3a,1.1); scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xfff1d6,2.6); sun.position.set(3,5,2.5); sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048); Object.assign(sun.shadow.camera,{left:-3,right:3,top:3,bottom:-3,near:0.1,far:20}); sun.shadow.bias=-0.0005;
+scene.add(sun); scene.add(sun.target);
+
+// stars (camera-attached far sphere)
+const starGeo=new THREE.BufferGeometry(); const sp=[]; let seed=7; const rnd=()=>((seed=(seed*16807)%2147483647)/2147483647);
+for(let i=0;i<2500;i++){const u=rnd()*2-1,a=rnd()*Math.PI*2,r=Math.sqrt(1-u*u);sp.push(r*Math.cos(a)*5000,u*5000,r*Math.sin(a)*5000);}
+starGeo.setAttribute("position",new THREE.Float32BufferAttribute(sp,3));
+const starMat=new THREE.PointsMaterial({color:0xffffff,size:2.2,sizeAttenuation:false,transparent:true,opacity:0,depthWrite:false});
+const stars=new THREE.Points(starGeo,starMat); scene.add(stars);
+
+// Earth with procedural continents
+const earthMat=new THREE.ShaderMaterial({
+ uniforms:{lightDir:{value:new THREE.Vector3(3,5,2.5).normalize()},detail:{value:0}},
+ vertexShader:`varying vec3 vN; varying vec3 vP; void main(){vN=normalize(normalMatrix*normal); vP=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+ fragmentShader:`uniform vec3 lightDir; uniform float detail; varying vec3 vN; varying vec3 vP;
+ float h(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
+ float n(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}
+ float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<6;i++){s+=a*n(p);p*=2.03;a*=.5;}return s;}
+ void main(){ float c=fbm(vP*2.2+vec3(1.3,0.,4.1)); float land=smoothstep(.5,.53,c);
+  // keep the north pole (where you stand) green
+  land=max(land,smoothstep(.985,.995,vP.y));
+  float ice=smoothstep(.93,.97,abs(vP.y))*step(vP.y,0.);
+  vec3 ocean=mix(vec3(.05,.22,.48),vec3(.1,.38,.66),fbm(vP*6.));
+  vec3 grass=mix(vec3(.30,.55,.24),vec3(.55,.52,.30),fbm(vP*9.)*.9);
+  vec3 col=mix(ocean,grass,land); col=mix(col,vec3(.92,.95,1.),ice);
+  float cl=smoothstep(.55,.75,fbm(vP*5.+vec3(7.)))*.55; col=mix(col,vec3(1.),cl*(1.-detail));
+  float d=max(dot(normalize(vN),normalize((viewMatrix*vec4(lightDir,0.)).xyz)),0.);
+  col*= .25+.95*d; float rim=pow(1.-max(dot(normalize(vN),vec3(0,0,1)),0.),3.);
+  col+=vec3(.3,.55,1.)*rim*.6;
+  gl_FragColor=vec4(col,1.);
+ #include <colorspace_fragment>
+ }`
+});
+const earth=new THREE.Mesh(new THREE.SphereGeometry(1,256,128),earthMat); earth.receiveShadow=false; scene.add(earth);
+
+// local ground disc (fades as you grow) – grass with soft grid of fields
+const groundCanvas=document.createElement("canvas"); groundCanvas.width=groundCanvas.height=1024;
+{const g=groundCanvas.getContext("2d"); g.fillStyle="#6fa64e"; g.fillRect(0,0,1024,1024);
+ for(let i=0;i<1400;i++){g.fillStyle=`hsla(${90+rnd()*30},${35+rnd()*20}%,${32+rnd()*18}%,.55)`; const x=rnd()*1024,y=rnd()*1024,w=10+rnd()*60; g.fillRect(x,y,w,w*(.5+rnd()));}
+ g.strokeStyle="rgba(120,110,95,.9)"; g.lineWidth=5; for(let i=0;i<=1024;i+=128){g.beginPath();g.moveTo(i,0);g.lineTo(i,1024);g.stroke();g.beginPath();g.moveTo(0,i);g.lineTo(1024,i);g.stroke();}}
+const gtex=new THREE.CanvasTexture(groundCanvas); gtex.colorSpace=THREE.SRGBColorSpace; gtex.wrapS=gtex.wrapT=THREE.RepeatWrapping; gtex.repeat.set(16,16); gtex.anisotropy=8;
+const groundMat=new THREE.MeshLambertMaterial({map:gtex,transparent:true});
+const ground=new THREE.Mesh(new THREE.CircleGeometry(1,96),groundMat); ground.rotation.x=-Math.PI/2; ground.receiveShadow=true; scene.add(ground);
+const GROUND_M=4000; // ground disc radius in meters (each tile ~31 m block)
+
+// world group in METERS; scaled by 1/s every frame
+const world=new THREE.Group(); scene.add(world);
+const M=(c,o={})=>new THREE.MeshStandardMaterial({color:c,roughness:.85,metalness:0,...o});
+function add(mesh,parent=world){mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;}
+// neighborhood: instanced houses + trees in a 1.5 km radius
+{const hb=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),M(0xf1e6d2),220), hr=new THREE.InstancedMesh(new THREE.ConeGeometry(.8,1,4),M(0xb5523b),220);
+ const tt=new THREE.InstancedMesh(new THREE.ConeGeometry(1,1,7),M(0x3e8a46),500);
+ const m=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler();let k=0;
+ for(let i=0;i<220;i++){let x,z;do{x=(rnd()*2-1)*900;z=(rnd()*2-1)*900;}while(Math.hypot(x,z)<22);
+  const w=8+rnd()*6,d=8+rnd()*6,h=5+rnd()*3,ry=rnd()*Math.PI;e.set(0,ry,0);q.setFromEuler(e);
+  m.compose(new THREE.Vector3(x,h/2,z),q,new THREE.Vector3(w,h,d));hb.setMatrixAt(i,m);
+  e.set(0,ry+Math.PI/4,0);q.setFromEuler(e);m.compose(new THREE.Vector3(x,h+2,z),q,new THREE.Vector3(w*.9,4,d*.9));hr.setMatrixAt(i,m);}
+ for(let i=0;i<500;i++){let x,z;do{x=(rnd()*2-1)*1400;z=(rnd()*2-1)*1400;}while(Math.hypot(x,z)<14);const s=6+rnd()*8;
+  m.compose(new THREE.Vector3(x,s/2,z),q.identity(),new THREE.Vector3(s*.45,s,s*.45));tt.setMatrixAt(i,m);}
+ [hb,hr,tt].forEach(x=>{x.castShadow=x.receiveShadow=true;world.add(x);});}
+// your house (around you, 8 m)
+const house=new THREE.Group(); world.add(house);
+add(new THREE.Mesh(new THREE.BoxGeometry(10,6,9),M(0xf4ead8)),house).position.y=3;
+const roof=add(new THREE.Mesh(new THREE.ConeGeometry(7.6,3,4),M(0xc4553b)),house); roof.position.y=7.5; roof.rotation.y=Math.PI/4;
+house.position.set(9,0,-6); house.rotation.y=-.5;
+// Statue of Liberty (93 m)
+const lib=new THREE.Group(); world.add(lib); lib.position.set(-60,0,-45);
+add(new THREE.Mesh(new THREE.BoxGeometry(26,47,26),M(0xc9b79a)),lib).position.y=23.5;
+const lg=M(0x6fb59a); add(new THREE.Mesh(new THREE.CylinderGeometry(5,8,34,10),lg),lib).position.y=64;
+add(new THREE.Mesh(new THREE.SphereGeometry(4.2,12,10),lg),lib).position.y=84;
+const arm=add(new THREE.Mesh(new THREE.CylinderGeometry(1.3,1.3,14,8),lg),lib); arm.position.set(4.5,86,0); arm.rotation.z=-.25;
+add(new THREE.Mesh(new THREE.SphereGeometry(2.4,10,8),M(0xffc64d,{emissive:0xffa400,emissiveIntensity:1.2})),lib).position.set(6.4,93,0);
+// Eiffel (330 m)
+const eif=new THREE.Group(); world.add(eif); eif.position.set(-160,0,-300);
+const em=M(0x6d4c3a,{roughness:.7});
+add(new THREE.Mesh(new THREE.CylinderGeometry(9,62,180,4,1,true),em),eif).position.y=90;
+add(new THREE.Mesh(new THREE.CylinderGeometry(2,9,140,4,1,true),em),eif).position.y=250;
+add(new THREE.Mesh(new THREE.BoxGeometry(70,6,70),em),eif).position.y=57;
+add(new THREE.Mesh(new THREE.BoxGeometry(34,5,34),em),eif).position.y=116;
+eif.children.forEach(c=>c.rotation.y=Math.PI/4);
+// Burj Khalifa (828 m)
+const burj=new THREE.Group(); world.add(burj); burj.position.set(700,0,-900);
+const bm=M(0xc8d3dc,{metalness:.6,roughness:.3});
+[[34,200],[28,180],[22,160],[15,120],[9,80],[5,50]].reduce((y,[r,h])=>{add(new THREE.Mesh(new THREE.CylinderGeometry(r*.85,r,h,6),bm),burj).position.y=y+h/2;return y+h;},0);
+add(new THREE.Mesh(new THREE.CylinderGeometry(.5,3,38,6),bm),burj).position.y=809;
+// Everest (8,849 m) + range
+const mtn=new THREE.Group(); world.add(mtn); mtn.position.set(16000,0,-34000);
+[[0,0,8849,9000],[-9000,2000,6800,7500],[7000,3000,7400,8000]].forEach(([x,z,h,r])=>{
+ const c=add(new THREE.Mesh(new THREE.ConeGeometry(r,h,9),M(0x9aa7b6,{flatShading:true})),mtn); c.position.set(x,h/2,z);
+ const s=add(new THREE.Mesh(new THREE.ConeGeometry(r*.32,h*.32,9),M(0xf4f7fb,{flatShading:true})),mtn); s.position.set(x,h*.84+1,z);});
+// clouds (2–3 km) and a plane at 11 km
+const clouds=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,2),new THREE.MeshLambertMaterial({color:0xffffff,emissive:0xb8c4d0,transparent:true,opacity:.92}),90);
+{const m=new THREE.Matrix4();for(let i=0;i<90;i++){const a=rnd()*Math.PI*2,r=3000+rnd()*25000,s=600+rnd()*1600;
+ m.compose(new THREE.Vector3(Math.cos(a)*r,2200+rnd()*900,Math.sin(a)*r),new THREE.Quaternion(),new THREE.Vector3(s*1.8,s*.45,s));clouds.setMatrixAt(i,m);}}
+world.add(clouds);
+const plane=new THREE.Group(); world.add(plane);
+add(new THREE.Mesh(new THREE.CylinderGeometry(2.5,2.5,60,8),M(0xffffff)),plane).rotation.z=Math.PI/2;
+add(new THREE.Mesh(new THREE.BoxGeometry(14,1,60),M(0xdfe7ee)),plane);
+
+// orbit rings + moon + sun (in METERS, centered on Earth center)
+const space=new THREE.Group(); scene.add(space);
+function ring(radius,color,op){const g=new THREE.BufferGeometry().setFromPoints(Array.from({length:257},(_,i)=>{const a=i/256*Math.PI*2;return new THREE.Vector3(Math.cos(a)*radius,0,Math.sin(a)*radius);}));
+ return new THREE.Line(g,new THREE.LineBasicMaterial({color,transparent:true,opacity:op}));}
+const issRing=ring(R+4e5,0x9fe3ff,.9); issRing.rotation.x=.5; space.add(issRing);
+const moonRing=ring(3.844e8,0xffffff,.7); moonRing.rotation.x=.18; moonRing.rotation.z=.1; space.add(moonRing);
+const glowTex=(()=>{const c=document.createElement("canvas");c.width=c.height=256;const g=c.getContext("2d");const gr=g.createRadialGradient(128,128,0,128,128,128);
+ gr.addColorStop(0,"rgba(255,255,255,1)");gr.addColorStop(.25,"rgba(255,255,255,.55)");gr.addColorStop(1,"rgba(255,255,255,0)");g.fillStyle=gr;g.fillRect(0,0,256,256);return new THREE.CanvasTexture(c);})();
+const moon=new THREE.Mesh(new THREE.SphereGeometry(1.737e6,48,32),M(0xbfc3c8)); space.add(moon);
+const moonGlow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xdfe6ff,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending})); space.add(moonGlow);
+const sunBall=new THREE.Mesh(new THREE.SphereGeometry(6.96e8,64,48),new THREE.MeshBasicMaterial({color:0xffc24a})); scene.add(sunBall);
+const sunGlow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xff9a2e,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending})); scene.add(sunGlow);
+const issDot=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xaef0ff,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending})); space.add(issDot);
+
+// atmosphere shell
+const atmo=new THREE.Mesh(new THREE.SphereGeometry(1,96,64),new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.BackSide,
+ vertexShader:`varying vec3 vN;void main(){vN=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+ fragmentShader:`varying vec3 vN;void main(){float i=pow(.75-dot(vN,vec3(0,0,1)),3.);gl_FragColor=vec4(.35,.6,1.,1.)*clamp(i,0.,1.);}`})); scene.add(atmo);
+
+// YOU (1 unit tall, feet at origin)
+const you=new THREE.Group(); scene.add(you);
+const skin=M(0xe0a57e),shirt=M(0xff7a3d),pants=M(0x2b3d63),shoe=M(0xf3f3f3),hair=M(0x2a1c14);
+const cap=(r,l,mat,x,y,z)=>{const m=add(new THREE.Mesh(new THREE.CapsuleGeometry(r,l,8,16),mat),you);m.position.set(x,y,z);return m;};
+const legL=cap(.055,.36,pants,-.065,.25,0), legR=cap(.055,.36,pants,.065,.25,0);
+add(new THREE.Mesh(new THREE.BoxGeometry(.09,.05,.17),shoe),you).position.set(-.065,.025,.03);
+add(new THREE.Mesh(new THREE.BoxGeometry(.09,.05,.17),shoe),you).position.set(.065,.025,.03);
+const torso=cap(.13,.2,shirt,0,.6,0);
+const armL=new THREE.Group(),armR=new THREE.Group(); you.add(armL,armR); armL.position.set(-.17,.74,0); armR.position.set(.17,.74,0);
+[armL,armR].forEach(a=>{const m=add(new THREE.Mesh(new THREE.CapsuleGeometry(.042,.26,8,12),shirt),a);m.position.y=-.15;const h=add(new THREE.Mesh(new THREE.SphereGeometry(.045,12,10),skin),a);h.position.y=-.33;});
+const head=add(new THREE.Mesh(new THREE.SphereGeometry(.1,24,18),skin),you); head.position.y=.9;
+const hairM=add(new THREE.Mesh(new THREE.SphereGeometry(.106,24,18,0,Math.PI*2,0,Math.PI*.42),hair),you); hairM.position.set(0,.905,-.012); hairM.rotation.x=-.45;
+const eyeM=M(0x111111); [-.035,.035].forEach(x=>add(new THREE.Mesh(new THREE.SphereGeometry(.012,8,8),eyeM),you).position.set(x,.915,.092));
+const mouth=add(new THREE.Mesh(new THREE.TorusGeometry(.018,.006,6,12),eyeM),you); mouth.position.set(0,.865,.095);
+
+function placeAt(obj,L,tc,side,back){const yaw=lerp(.35,.85,tc/DURATION);const rx=Math.cos(yaw),rz=-Math.sin(yaw),bx=-Math.sin(yaw),bz=-Math.cos(yaw);
+ obj.position.set((rx*side+bx*back)*L,0,(rz*side+bz*back)*L);}
+placeAt(lib,93,5.77,-.55,.35); placeAt(eif,330,7.6,.6,.45); placeAt(burj,828,8.93,-.75,.35); placeAt(mtn,8849,12.35,.9,1.3);
+const sky=new THREE.Color(), skyDay=new THREE.Color(0x8fc6f0), skyHigh=new THREE.Color(0x1b3a6b), skySpace=new THREE.Color(0x02040a);
+
+function fmtHeight(m){
+ if(m<1000) return [m<10?m.toFixed(2):m<100?m.toFixed(1):Math.round(m).toString(),"m"];
+ const km=m/1000; if(km<1e6) return [km<10?km.toFixed(2):km<100?km.toFixed(1):Math.round(km).toLocaleString("en-US"),"km"];
+ const mk=km/1e6; return [mk<10?mk.toFixed(2):mk.toFixed(1),"million km"];
+}
+function fmtX(x){ if(x<1e6) return "×"+Math.round(x).toLocaleString("en-US"); if(x<1e9) return "×"+(x/1e6).toFixed(1)+" million"; return "×"+(x/1e9).toFixed(1)+" billion";}
+
+const $=id=>document.getElementById(id);
+window.renderAt=function(t){
+ const tg=Math.min(t,31.2);                 // growth stops before the end card
+ const s=H0*Math.pow(2,tg);                 // your height in meters
+ const k=1/s;                               // meters -> units
+ // world scale
+ world.scale.setScalar(k);
+ earth.scale.setScalar(R*k); earth.position.set(0,-R*k,0);
+ atmo.scale.setScalar(R*1.035*k); atmo.position.copy(earth.position);
+ space.scale.setScalar(k); space.position.copy(earth.position);
+ ground.scale.setScalar(GROUND_M*k); ground.position.y=0.0005;
+ groundMat.opacity=1-smooth(10.5,12.5,tg); ground.visible=groundMat.opacity>0.01;
+ earthMat.uniforms.detail.value=1-smooth(14,19,tg);
+ // plane crossing near 11 km, clouds fade
+ plane.position.set(lerp(-30000,30000,smooth(12,16.5,tg)),11000,-4000);
+ clouds.material.opacity=.92*(1-smooth(15,18,tg)); clouds.visible=clouds.material.opacity>.01;
+ // moon on its orbit
+ const ma=1.2+t*.02, mr=3.844e8; moon.position.set(Math.cos(ma)*mr,0,Math.sin(ma)*mr).applyEuler(moonRing.rotation);
+ moonGlow.position.copy(moon.position); moonGlow.scale.setScalar(Math.max(2.4e7, 0.03*s));
+ moonRing.material.opacity=.75*smooth(24.5,26.5,tg); moonRing.visible=moonRing.material.opacity>.01;
+ moonGlow.material.opacity=smooth(22,24,tg); moon.visible=tg>19;
+ issRing.material.opacity=.9*smooth(16,17.3,tg)*(1-smooth(22,24,tg)); issRing.visible=issRing.material.opacity>.01;
+ const ia=t*1.4; issDot.position.set(Math.cos(ia)*(R+4e5),0,Math.sin(ia)*(R+4e5)).applyEuler(issRing.rotation);
+ issDot.scale.setScalar(.06*s); issDot.material.opacity=issRing.material.opacity;
+ // the Sun as a lineup object beside you
+ const sr=6.96e8*k; sunBall.scale.setScalar(k); sunBall.position.set(-(sr+0.75),sr*0.15+0.4,-1.2-sr*.6);
+ sunBall.visible=tg>26; sunGlow.position.copy(sunBall.position); sunGlow.scale.setScalar(sr*3.4); sunGlow.material.opacity=sunBall.visible?.9:0;
+ // sky and stars
+ const up=smooth(8,15,tg), out=smooth(15,18.5,tg);
+ sky.copy(skyDay).lerp(skyHigh,up).lerp(skySpace,out); scene.background=sky;
+ starMat.opacity=smooth(15.5,18.5,tg); hemi.intensity=lerp(1.1,.35,out);
+ // you: a little sway, arms rise in awe
+ const awe=smooth(1,4,t);
+ you.rotation.y=Math.sin(t*.8)*.08;
+ armL.rotation.z=-.15-awe*.5-Math.sin(t*2.1)*.05; armR.rotation.z=.15+awe*.5+Math.sin(t*2.3)*.05;
+ armL.rotation.x=armR.rotation.x=-awe*.35;
+ head.rotation.x=lerp(.15,-.1,smooth(10,20,tg)); mouth.scale.setScalar(1+awe*.6);
+ // camera: slow orbit, gentle pull-back late
+ const yaw=lerp(.35,.85,t/DURATION), dist=lerp(4.6,5.2,smooth(19,30,tg)), elev=lerp(.35,.7,smooth(16,30,tg));
+ camera.position.set(Math.sin(yaw)*dist, elev+.4, Math.cos(yaw)*dist);
+ camera.lookAt(0,lerp(.8,.62,smooth(16,30,tg)),0);
+ stars.position.copy(camera.position);
+ renderer.render(scene,camera);
+ // HUD
+ const [hv,hu]=fmtHeight(s); $("hv").textContent=hv; $("hu").textContent=hu; $("hx").textContent=fmtX(Math.pow(2,tg));
+ $("tv").textContent=tg.toFixed(1)+" s";
+ 
+ let cur=null; for(const c of CHECK) if(tg>=c.t && tg<c.t+2.6) cur=c;
+ const toast=$("toast");
+ if(cur && t<31.5){ const a=t-cur.t; const pop=a<.18?.7+a/.18*.38:a<.3?1.08-(a-.18)/.12*.08:1; const fade=1-smooth(2.3,2.6,a);
+   toast.style.opacity=fade; toast.style.transform=`scale(${pop})`; $("tn").textContent=cur.name; $("ts").textContent=cur.size; $("tl").textContent=cur.line;}
+ else toast.style.opacity=0;
+ $("end").style.opacity=smooth(31.6,32.2,t);
+ document.querySelector(".top").style.opacity=1-smooth(31.4,31.8,t);
+};
+window.DURATION=DURATION; window.CHECK=CHECK;
+await document.fonts.ready; window.renderAt(0); window.READY=true;
+</script></body></html>

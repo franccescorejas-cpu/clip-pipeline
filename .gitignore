@@ -1,0 +1,5 @@
+node_modules/
+sim-studio/out/
+sim-studio/voice/models/
+*.wav
+__pycache__/

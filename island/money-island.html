@@ -1,0 +1,357 @@
+<title>Money Island</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: a hand-drawn island map you click, with a field-notes panel beside it, then the at-a-glance table and the build order */
+:root{
+  --page:#eaf3f4; --panel:#ffffff; --ink:#14303a; --muted:#56707a; --line:#cfe0e3;
+  --sea:#8ccbdc; --sea-deep:#5aaac4; --wave:#bfe4ee; --sand:#f1deaa; --grass:#93c873; --grass-2:#7cb562; --tree:#4f9a55; --trunk:#8a6a48;
+  --wall:#f8f4ea; --wall-shade:#e4dccb; --window:#cfe6ee; --shadow:rgba(20,48,58,.18);
+  --r-harbor:#c8553d; --r-obs:#5f63cf; --r-books:#e0a23a; --r-art:#cf5f98; --r-light:#d94a3a; --r-control:#2f6f8f; --rock:#7d8b90;
+  --accent:#e8702a; --accent-ink:#ffffff;
+  --p1:#2f8a5b; --p1-bg:#dcf1e5; --p2:#b9771a; --p2-bg:#f8ebd2; --p3:#5d6f8c; --p3-bg:#e3e9f2; --bad:#b4433a; --bad-bg:#f6e0dd;
+  --f-display:"Bricolage Grotesque", "Avenir Next", system-ui, sans-serif;
+  --f-body:"Inter", system-ui, -apple-system, sans-serif;
+  --f-mono:"IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --page:#0b1820; --panel:#11232d; --ink:#e4eff2; --muted:#93aab2; --line:#21404c;
+  --sea:#123447; --sea-deep:#0c2635; --wave:#1d4a60; --sand:#b9a676; --grass:#3f7a4a; --grass-2:#356a40; --tree:#2a5a34; --trunk:#5e4932;
+  --wall:#d9d3c4; --wall-shade:#b5ad9b; --window:#ffd772; --shadow:rgba(0,0,0,.35);
+  --r-harbor:#a8483a; --r-obs:#5256b3; --r-books:#b9852f; --r-art:#a94f7e; --r-light:#b8402f; --r-control:#2c6a87; --rock:#4f5d63;
+  --accent:#f08a48; --accent-ink:#1a0e05;
+  --p1:#6fd39c; --p1-bg:#173a2a; --p2:#f0b85a; --p2-bg:#3a2c12; --p3:#a9b8d4; --p3-bg:#222d40; --bad:#f08a80; --bad-bg:#3d1f1c;
+  color-scheme:dark }}
+:root[data-theme="dark"]{
+  --page:#0b1820; --panel:#11232d; --ink:#e4eff2; --muted:#93aab2; --line:#21404c;
+  --sea:#123447; --sea-deep:#0c2635; --wave:#1d4a60; --sand:#b9a676; --grass:#3f7a4a; --grass-2:#356a40; --tree:#2a5a34; --trunk:#5e4932;
+  --wall:#d9d3c4; --wall-shade:#b5ad9b; --window:#ffd772; --shadow:rgba(0,0,0,.35);
+  --r-harbor:#a8483a; --r-obs:#5256b3; --r-books:#b9852f; --r-art:#a94f7e; --r-light:#b8402f; --r-control:#2c6a87; --rock:#4f5d63;
+  --accent:#f08a48; --accent-ink:#1a0e05;
+  --p1:#6fd39c; --p1-bg:#173a2a; --p2:#f0b85a; --p2-bg:#3a2c12; --p3:#a9b8d4; --p3-bg:#222d40; --bad:#f08a80; --bad-bg:#3d1f1c;
+  color-scheme:dark }
+
+*{box-sizing:border-box}
+body{background:var(--page);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.55}
+.wrap{max-width:1180px;margin:0 auto;padding-block:28px 56px;padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px));display:flex;flex-direction:column;gap:28px}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0;line-height:1.1}
+h1{font-size:clamp(2rem,5vw,3.2rem);font-weight:800;letter-spacing:-.02em}
+h2{font-size:1.45rem;font-weight:700}
+h3{font-size:.78rem;font-family:var(--f-body);font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+p{margin:0}
+.lede{max-width:62ch;color:var(--muted);font-size:1.02rem}
+header{display:flex;flex-direction:column;gap:10px}
+.legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:.78rem;font-weight:600;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.chip::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.p1{color:var(--p1);background:var(--p1-bg)} .p2{color:var(--p2);background:var(--p2-bg)} .p3{color:var(--p3);background:var(--p3-bg)} .bad{color:var(--bad);background:var(--bad-bg)}
+
+.map-row{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:900px){.map-row{grid-template-columns:minmax(0,1fr)}}
+.map{border-radius:18px;overflow:hidden;background:var(--sea);box-shadow:0 1px 0 var(--line)}
+.map svg{display:block;width:100%;height:auto}
+.hint{font-size:.8rem;color:var(--muted);padding:8px 4px 0}
+.bld{cursor:pointer;outline:none}
+.bld .pin{transition:transform .18s ease}
+.bld:hover .pin,.bld:focus-visible .pin{transform:translateY(-3px)}
+.bld.sel .pinbox{stroke:var(--accent);stroke-width:2.5}
+.bld:focus-visible .pinbox{stroke:var(--accent);stroke-width:3}
+.pinbox{fill:var(--panel);stroke:var(--line);stroke-width:1}
+.pintext{font:600 13px var(--f-body);fill:var(--ink)}
+.rocklabel{font:500 11px var(--f-body);fill:var(--muted)}
+.waves path{fill:none;stroke:var(--wave);stroke-width:2;stroke-linecap:round}
+@media (prefers-reduced-motion:no-preference){
+  .waves{animation:drift 7s ease-in-out infinite alternate}
+  .beam{animation:pulse 2.6s ease-in-out infinite}
+}
+@keyframes drift{from{transform:translateX(-8px)}to{transform:translateX(8px)}}
+@keyframes pulse{0%,100%{opacity:.35}50%{opacity:.85}}
+
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.panel .top{display:flex;flex-direction:column;gap:8px}
+.panel .place{font-family:var(--f-mono);font-size:.75rem;color:var(--muted);letter-spacing:.04em;text-transform:uppercase}
+.panel h2{font-size:1.7rem}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{border-top:2px solid var(--line);padding-top:6px;min-width:0}
+.stat .k{font-size:.72rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600}
+.stat .v{font-family:var(--f-mono);font-size:.9rem;font-variant-numeric:tabular-nums}
+.panel ul{margin:6px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+.next{background:var(--p1-bg);border-radius:12px;padding:12px 14px}
+.next h3{color:var(--p1)}
+
+section{display:flex;flex-direction:column;gap:14px}
+.tablewrap{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+table{border-collapse:collapse;width:100%;min-width:760px;font-size:.88rem}
+th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:.72rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600}
+tr:last-child td{border-bottom:0}
+td.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+tbody tr{cursor:pointer}
+tbody tr:hover td{background:var(--page)}
+td b{font-family:var(--f-display);font-size:1rem}
+
+.phases{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+@media (max-width:800px){.phases{grid-template-columns:minmax(0,1fr)}}
+.phase{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.phase .when{font-family:var(--f-mono);font-size:.78rem;color:var(--muted)}
+.phase ul{margin:0;padding-left:18px}
+
+.supplies{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.supply{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:4px}
+.supply .s{font-size:.75rem;font-weight:600}
+.supply.block .s{color:var(--bad)} .supply.soon .s{color:var(--p2)} .supply.later .s{color:var(--p3)}
+.reefs{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.reef{border:1px dashed var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:4px}
+.reef b{font-family:var(--f-display)}
+.reef p{color:var(--muted);font-size:.88rem}
+footer{color:var(--muted);font-size:.8rem}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Money Island</h1>
+    <p class="lede">Every income strategy we're considering, as places on one island. They all share the Control Room in the middle: one pipeline that makes, posts and measures content. Tap a building to see what it needs.</p>
+    <div class="legend">
+      <span class="chip p1">Phase 1 · start now</span>
+      <span class="chip p2">Phase 2 · weeks 2–4</span>
+      <span class="chip p3">Phase 3 · month 2+</span>
+      <span class="chip bad">Reefs we avoid</span>
+    </div>
+  </header>
+
+  <div class="map-row">
+    <div>
+      <div class="map"><svg id="island" viewBox="0 0 900 560" role="img" aria-label="Island map of income strategies"></svg></div>
+      <p class="hint">Tap or tab to a building. The rocks offshore are strategies we decided to steer around.</p>
+    </div>
+    <aside class="panel" id="panel" aria-live="polite"></aside>
+  </div>
+
+  <section>
+    <h2>At a glance</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Place</th><th>Phase</th><th>First money</th><th>Realistic income</th><th>Monthly cost</th><th>Your time</th></tr></thead>
+      <tbody id="glance"></tbody>
+    </table></div>
+  </section>
+
+  <section>
+    <h2>Build order</h2>
+    <div class="phases">
+      <div class="phase"><span class="chip p1" style="align-self:flex-start">Phase 1</span><span class="when">Week 1</span>
+        <ul><li>Control Room core: find moments, cut, crop to vertical, add captions</li><li>Clip Harbor on 1–2 paid campaigns</li><li>Sim Observatory: SIM #001 prototype</li></ul></div>
+      <div class="phase"><span class="chip p2" style="align-self:flex-start">Phase 2</span><span class="when">Weeks 2–4</span>
+        <ul><li>Auto-posting and the 3-day analytics → lessons loop</li><li>Book Workshop: first 3 activity books on KDP</li><li>Lighthouse: "Day N" build-in-public series</li></ul></div>
+      <div class="phase"><span class="chip p3" style="align-self:flex-start">Phase 3</span><span class="when">Month 2+</span>
+        <ul><li>Pitch streamers for retainers using real view counts</li><li>Art Studio: character coloring books if activity books sell</li><li>Double down on whichever place earns most</li></ul></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Supplies the whole island needs</h2>
+    <div class="supplies">
+      <div class="supply block"><span class="s">Blocking · needed first</span><b>GitHub repo</b><p>Private repo, e.g. <code>clip-pipeline</code>. Without it, work in this session can be lost.</p></div>
+      <div class="supply soon"><span class="s">This week</span><b>Posting accounts</b><p>New TikTok, YouTube and Instagram accounts. One set for clips, one for the sim channel.</p></div>
+      <div class="supply soon"><span class="s">This week</span><b>Network approval</b><p>Allow Twitch and YouTube in this environment when asked, so I can test with real VODs.</p></div>
+      <div class="supply later"><span class="s">Phase 2</span><b>Always-on machine</b><p>Your PC or a $5–10/month server, plus YouTube API access (free, about 10 minutes).</p></div>
+      <div class="supply later"><span class="s">Phase 2</span><b>Amazon KDP account</b><p>Free. Needs your tax info and a bank account for royalties.</p></div>
+      <div class="supply later"><span class="s">Optional</span><b>AI and voice keys</b><p>AI ranking of highlights (~$1–5/mo) and a TTS voice ($5–22/mo). Entered through a secure form, never pasted in chat.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Reefs we steer around</h2>
+    <div class="reefs" id="reefs"></div>
+  </section>
+
+  <footer>Income figures are ranges from public reports and creators' own dashboards, not promises. Most clips and videos flop; volume and the feedback loop are how the island wins.</footer>
+</div>
+
+<script>
+const PLACES = [
+  { id:"control", name:"Control Room", place:"Island center · shared", phase:1, roof:"--r-control", x:450, y:300, kind:"control",
+    tagline:"The engine every other place uses. It finds moments, edits, captions, posts on a schedule, waits 3 days, reads the stats and writes lessons that steer the next batch.",
+    first:"Enables the rest", income:"None directly", cost:"$0–20/mo", time:"2 min/day to approve",
+    you:["Create the GitHub repo","Approve clips from your phone"],
+    me:["Highlight finder, cutter, vertical crop, word-by-word captions","Scheduled posting to YouTube, Instagram and TikTok","Analytics → lessons → next-pick loop, like the agent reel you sent"],
+    watch:["Platforms flag accounts that post more than ~3–5 times a day","TikTok's posting API needs an approval that takes weeks"],
+    next:"Start the core as soon as the repo exists." },
+  { id:"harbor", name:"Clip Harbor", place:"West shore · stream clipping", phase:1, roof:"--r-harbor", x:228, y:372, kind:"harbor",
+    tagline:"Clip streamers who pay per view through Whop Content Rewards and Discord campaigns. Later, sell monthly retainers to streamers.",
+    first:"1–2 weeks", income:"$0–300 in month 1 · $300–2k in months 2–3 · retainers $500–3k per streamer", cost:"$5–20/mo", time:"15–30 min/day",
+    you:["Join 1–2 campaigns for Twitch streamers","Submit clip links to get paid","Later: pitch streamers with your view counts"],
+    me:["Live stream watching so clips go out within minutes","2–3 hook versions of each moment","Campaign tracker ranked by real pay per clip"],
+    watch:["Only clip streams a campaign names, or you won't be paid","Per-clip caps cut real pay to ~$0.39 per 1,000 views","YouTube downloads are often blocked from cloud servers, so start with Twitch"],
+    next:"Pick 1–2 Twitch campaigns on Whop." },
+  { id:"sim", name:"Sim Observatory", place:"North hill · what-if channel", phase:1, roof:"--r-obs", x:612, y:196, kind:"obs",
+    tagline:"\"What if ___ every second?\" videos rendered entirely by code as 3D simulations with a live counter and real-world checkpoints. Original, cheap and fully automatable.",
+    first:"3–6 months (YouTube monetization)", income:"Slow start. A similar channel averaged ~600 views/video; its hits reached 10–11k", cost:"$0 · voice optional $5–22/mo", time:"5–10 min/day",
+    you:["Create a new channel on YouTube, TikTok and Instagram","Approve each sim before it posts"],
+    me:["Simulation templates: speed, size, distance, population","Idea bank using the winning \"escalates every second\" format","Rendering, captions, music and export"],
+    watch:["YouTube needs 1,000 subs + 10M Shorts views in 90 days","Repetitive output gets demonetized, so every sim needs a fresh premise"],
+    next:"I can build SIM #001 today without anything from you." },
+  { id:"books", name:"Book Workshop", place:"Northwest meadow · Amazon KDP", phase:2, roof:"--r-books", x:318, y:200, kind:"workshop",
+    tagline:"Kids' activity books like mazes, word searches and dot-to-dots, generated entirely by code as print-ready PDFs. They keep selling after you upload them once.",
+    first:"2–4 weeks after upload", income:"$1–3 per sale · needs a catalog of 20–50 titles", cost:"$0", time:"~1 hour per book",
+    you:["Open an Amazon KDP account","Upload each book and approve the listing"],
+    me:["Interior PDFs at 8.5×11 with bleed","Covers, titles, keywords and descriptions","Niche research on themes with demand and less competition"],
+    watch:["Plain coloring books are very crowded, so go narrow on theme","Amazon limits how many titles you can add per day"],
+    next:"I can make a sample 30-page book whenever you want." },
+  { id:"light", name:"Broadcast Lighthouse", place:"East point · build in public", phase:2, roof:"--r-light", x:792, y:282, kind:"lighthouse",
+    tagline:"A \"Day N of letting AI run my businesses\" series. The money reels you sent earn mostly from this: sponsors, affiliate links and comment-for-guide funnels.",
+    first:"1–3 months", income:"Affiliate links, AI-tool sponsorships and a guide funnel. Grows with the story", cost:"$0", time:"10 min/day filming",
+    you:["Your face or voice on camera","Be honest about real numbers"],
+    me:["Daily scripts from what actually happened","Editing in the format you studied: title bar, captions, proof","DM guide and the \"comment X\" funnel"],
+    watch:["Don't inflate income. Fake claims destroy trust","Mark sponsored posts as sponsored"],
+    next:"Film Day 1 once the first clip or sim exists." },
+  { id:"art", name:"Art Studio", place:"Southeast cove · AI coloring books", phase:3, roof:"--r-art", x:640, y:400, kind:"studio",
+    tagline:"Character coloring books with AI illustrations, using Everygen or a similar tool. Add these only after the code-made activity books prove the niche.",
+    first:"1–2 months after start", income:"$1–3 per sale, like the workshop", cost:"$10–30+/mo in image credits", time:"~1–2 hours per book",
+    you:["Buy an image-generation plan","Tell Amazon the art is AI-generated (required)"],
+    me:["Prompts for consistent characters and clean line art","Cleanup into print-ready pages","Listings and keywords"],
+    watch:["Copy the connector URL only from the tool's official site","Very crowded. Reels selling this mostly sell the tool"],
+    next:"Wait until the first activity books sell." }
+];
+const REEFS = [
+  { x:96, y:96, name:"AI kids' Shorts", why:"Pushed by 3 of the 9 reels you sent, each selling a tool. Crowded, earns little per view, and YouTube is demonetizing it." },
+  { x:830, y:498, name:"Reposting MrBeast", why:"Clips of creators who haven't hired you lead to copyright strikes and being denied monetization as reused content." },
+  { x:108, y:500, name:"Scary-story mills", why:"One of the most crowded faceless niches, and mass-produced voiceover stories are what the inauthentic-content policy targets." }
+];
+const PH = {1:["p1","Phase 1"],2:["p2","Phase 2"],3:["p3","Phase 3"]};
+const NS="http://www.w3.org/2000/svg";
+const v = n => `var(${n})`;
+function el(tag, attrs={}, parent){ const e=document.createElementNS(NS,tag); for(const k in attrs) e.setAttribute(k,attrs[k]); if(parent) parent.appendChild(e); return e; }
+
+const svg=document.getElementById("island");
+// sea + waves
+el("rect",{x:0,y:0,width:900,height:560,fill:v("--sea")},svg);
+const waves=el("g",{class:"waves"},svg);
+[[60,40],[300,30],[700,50],[40,250],[840,170],[200,530],[520,535],[760,400],[880,330]].forEach(([x,y])=>{
+  el("path",{d:`M${x} ${y} q10 -7 20 0 t20 0`},waves);
+});
+// island layers
+const shape="M150 300 C150 190 250 120 380 118 C470 116 520 98 620 120 C740 146 812 200 840 262 C858 300 846 336 800 352 C760 366 720 420 640 452 C560 484 460 470 380 462 C280 452 190 430 160 380 C150 362 150 330 150 300 Z";
+el("path",{d:shape,fill:v("--sea-deep"),transform:"translate(450 292) scale(1.07) translate(-450 -292)",opacity:".55"},svg);
+el("path",{d:shape,fill:v("--sand")},svg);
+el("path",{d:shape,fill:v("--grass"),transform:"translate(450 292) scale(.9) translate(-450 -292)"},svg);
+el("path",{d:shape,fill:v("--grass-2"),transform:"translate(470 270) scale(.42) translate(-450 -292)",opacity:".6"},svg);
+
+// paths from control room
+const paths=el("g",{},svg);
+PLACES.filter(p=>p.id!=="control").forEach(p=>{
+  el("path",{d:`M450 300 Q ${(450+p.x)/2} ${(300+p.y)/2+30} ${p.x} ${p.y}`,fill:"none",stroke:v("--sand"),"stroke-width":7,"stroke-linecap":"round",opacity:".9"},paths);
+});
+
+// trees
+[[205,280],[250,250],[400,150],[455,160],[520,150],[700,170],[730,215],[540,410],[480,430],[360,420],[300,430],[700,330],[575,300],[360,300],[260,320],[760,240]].forEach(([x,y])=>{
+  el("rect",{x:x-2,y:y-4,width:4,height:10,fill:v("--trunk")},svg);
+  el("circle",{cx:x,cy:y-10,r:11,fill:v("--tree")},svg);
+});
+
+// reefs
+REEFS.forEach(r=>{
+  const g=el("g",{},svg);
+  el("ellipse",{cx:r.x,cy:r.y+10,rx:30,ry:7,fill:v("--wave")},g);
+  el("path",{d:`M${r.x-24} ${r.y+10} L${r.x-12} ${r.y-10} L${r.x} ${r.y-2} L${r.x+10} ${r.y-16} L${r.x+24} ${r.y+10} Z`,fill:v("--rock")},g);
+  const t=el("text",{x:r.x,y:r.y+32,"text-anchor":"middle",class:"rocklabel"},g); t.textContent=r.name;
+});
+
+function shadow(g,x,y,w){ el("ellipse",{cx:x,cy:y+2,rx:w*.62,ry:7,fill:v("--shadow")},g); }
+function house(g,x,y,w,h,roof){
+  el("rect",{x:x-w/2,y:y-h,width:w,height:h,fill:v("--wall")},g);
+  el("rect",{x:x+w/2-8,y:y-h,width:8,height:h,fill:v("--wall-shade")},g);
+  el("polygon",{points:`${x-w/2-7},${y-h} ${x},${y-h-h*.75} ${x+w/2+7},${y-h}`,fill:v(roof)},g);
+  el("rect",{x:x-6,y:y-16,width:12,height:16,fill:v(roof),opacity:".85"},g);
+  el("rect",{x:x-w/2+7,y:y-h+9,width:11,height:10,fill:v("--window")},g);
+  el("rect",{x:x+w/2-25,y:y-h+9,width:11,height:10,fill:v("--window")},g);
+}
+const DRAW={
+  control(g,p){ shadow(g,p.x,p.y,76); house(g,p.x,p.y,76,46,p.roof);
+    el("line",{x1:p.x+22,y1:p.y-80,x2:p.x+22,y2:p.y-108,stroke:v("--ink"),"stroke-width":2},g);
+    el("circle",{cx:p.x+22,cy:p.y-110,r:4,fill:v("--accent")},g);
+    el("rect",{x:p.x-30,y:p.y-30,width:18,height:12,fill:v("--window")},g); },
+  harbor(g,p){ el("rect",{x:p.x-110,y:p.y-4,width:80,height:10,fill:v("--trunk")},g);
+    for(let i=0;i<5;i++) el("line",{x1:p.x-104+i*16,y1:p.y+6,x2:p.x-104+i*16,y2:p.y+16,stroke:v("--trunk"),"stroke-width":3},g);
+    el("path",{d:`M${p.x-128} ${p.y+28} h46 l-8 12 h-30 Z`,fill:v("--wall")},g);
+    el("line",{x1:p.x-106,y1:p.y+28,x2:p.x-106,y2:p.y-2,stroke:v("--ink"),"stroke-width":2},g);
+    el("polygon",{points:`${p.x-104},${p.y} ${p.x-104},${p.y+24} ${p.x-86},${p.y+24}`,fill:v(p.roof)},g);
+    shadow(g,p.x,p.y,62); house(g,p.x,p.y,62,40,p.roof); },
+  obs(g,p){ shadow(g,p.x,p.y,58);
+    el("rect",{x:p.x-29,y:p.y-38,width:58,height:38,fill:v("--wall")},g);
+    el("rect",{x:p.x+21,y:p.y-38,width:8,height:38,fill:v("--wall-shade")},g);
+    el("path",{d:`M${p.x-33} ${p.y-38} A33 33 0 0 1 ${p.x+33} ${p.y-38} Z`,fill:v(p.roof)},g);
+    el("line",{x1:p.x+4,y1:p.y-58,x2:p.x+36,y2:p.y-86,stroke:v("--ink"),"stroke-width":6,"stroke-linecap":"round"},g);
+    el("rect",{x:p.x-6,y:p.y-16,width:12,height:16,fill:v(p.roof),opacity:".85"},g);
+    el("rect",{x:p.x-22,y:p.y-30,width:10,height:10,fill:v("--window")},g); },
+  workshop(g,p){ shadow(g,p.x,p.y,64);
+    el("rect",{x:p.x+12,y:p.y-80,width:10,height:24,fill:v("--wall-shade")},g);
+    house(g,p.x,p.y,64,40,p.roof);
+    el("rect",{x:p.x+40,y:p.y-22,width:16,height:22,fill:v("--wall")},g);
+    el("rect",{x:p.x+42,y:p.y-20,width:12,height:3,fill:v(p.roof)},g);
+    el("rect",{x:p.x+42,y:p.y-14,width:12,height:3,fill:v("--r-obs")},g);
+    el("rect",{x:p.x+42,y:p.y-8,width:12,height:3,fill:v("--r-harbor")},g); },
+  lighthouse(g,p){ shadow(g,p.x,p.y,36);
+    el("polygon",{points:`${p.x-16},${p.y} ${p.x-10},${p.y-84} ${p.x+10},${p.y-84} ${p.x+16},${p.y}`,fill:v("--wall")},g);
+    [20,52].forEach(o=>el("polygon",{points:`${p.x-15},${p.y-o} ${p.x-14},${p.y-o-14} ${p.x+14},${p.y-o-14} ${p.x+15},${p.y-o}`,fill:v(p.roof)},g));
+    el("rect",{x:p.x-12,y:p.y-100,width:24,height:16,fill:v("--window")},g);
+    el("polygon",{points:`${p.x-14},${p.y-100} ${p.x},${p.y-114} ${p.x+14},${p.y-100}`,fill:v(p.roof)},g);
+    el("polygon",{class:"beam",points:`${p.x+12},${p.y-96} ${p.x+90},${p.y-120} ${p.x+90},${p.y-72}`,fill:v("--window")},g); },
+  studio(g,p){ shadow(g,p.x,p.y,62); house(g,p.x,p.y,62,40,p.roof);
+    el("line",{x1:p.x+44,y1:p.y,x2:p.x+52,y2:p.y-34,stroke:v("--trunk"),"stroke-width":3},g);
+    el("line",{x1:p.x+60,y1:p.y,x2:p.x+52,y2:p.y-34,stroke:v("--trunk"),"stroke-width":3},g);
+    el("rect",{x:p.x+40,y:p.y-34,width:24,height:18,fill:v("--wall")},g);
+    el("circle",{cx:p.x+48,cy:p.y-25,r:3,fill:v("--r-obs")},g);
+    el("circle",{cx:p.x+56,cy:p.y-22,r:3,fill:v("--r-books")},g); }
+};
+
+const PINY={control:-150,harbor:-104,obs:-128,workshop:-112,lighthouse:-150,studio:-104};
+const nodes={};
+PLACES.forEach(p=>{
+  const g=el("g",{class:"bld",tabindex:0,role:"button","aria-label":`${p.name}, ${PH[p.phase][1]}`},svg);
+  DRAW[p.kind](g,p);
+  const pin=el("g",{class:"pin"},g);
+  const w=p.name.length*7.4+34, py=p.y+PINY[p.kind];
+  el("rect",{class:"pinbox",x:p.x-w/2,y:py,width:w,height:26,rx:13},pin);
+  el("circle",{cx:p.x-w/2+14,cy:py+13,r:5,fill:v("--"+PH[p.phase][0])},pin);
+  const t=el("text",{x:p.x-w/2+25,y:py+17.5,class:"pintext"},pin); t.textContent=p.name;
+  g.addEventListener("click",()=>select(p.id));
+  g.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); select(p.id); }});
+  nodes[p.id]=g;
+});
+
+const esc=s=>s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const li=a=>`<ul>${a.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`;
+const panel=document.getElementById("panel");
+function select(id, scroll){
+  const p=PLACES.find(x=>x.id===id);
+  Object.values(nodes).forEach(n=>n.classList.remove("sel")); nodes[id].classList.add("sel");
+  panel.innerHTML=`
+    <div class="top"><span class="place">${esc(p.place)}</span><h2>${esc(p.name)}</h2>
+      <span class="chip ${PH[p.phase][0]}" style="align-self:flex-start">${PH[p.phase][1]}</span>
+      <p>${esc(p.tagline)}</p></div>
+    <div class="stats">
+      <div class="stat"><div class="k">First money</div><div class="v">${esc(p.first)}</div></div>
+      <div class="stat"><div class="k">Monthly cost</div><div class="v">${esc(p.cost)}</div></div>
+      <div class="stat" style="grid-column:1/-1"><div class="k">Realistic income</div><div class="v">${esc(p.income)}</div></div>
+      <div class="stat" style="grid-column:1/-1"><div class="k">Your time</div><div class="v">${esc(p.time)}</div></div>
+    </div>
+    <div><h3>What you do</h3>${li(p.you)}</div>
+    <div><h3>What I build</h3>${li(p.me)}</div>
+    <div><h3>Watch out for</h3>${li(p.watch)}</div>
+    <div class="next"><h3>Next step</h3><p>${esc(p.next)}</p></div>`;
+  try{ localStorage.setItem("island-sel",id); }catch(e){}
+  if(scroll && window.innerWidth<900) panel.scrollIntoView({behavior:"smooth",block:"start"});
+}
+
+document.getElementById("glance").innerHTML=PLACES.map(p=>`<tr data-id="${p.id}">
+  <td><b>${esc(p.name)}</b><br><span style="color:var(--muted);font-size:.8rem">${esc(p.place)}</span></td>
+  <td><span class="chip ${PH[p.phase][0]}">${PH[p.phase][1]}</span></td>
+  <td>${esc(p.first)}</td><td>${esc(p.income)}</td><td class="num">${esc(p.cost)}</td><td>${esc(p.time)}</td></tr>`).join("");
+document.querySelectorAll("#glance tr").forEach(r=>r.addEventListener("click",()=>select(r.dataset.id,true)));
+document.getElementById("reefs").innerHTML=REEFS.map(r=>`<div class="reef"><span class="chip bad" style="align-self:flex-start">Avoid</span><b>${esc(r.name)}</b><p>${esc(r.why)}</p></div>`).join("");
+
+let start="harbor"; try{ const s=localStorage.getItem("island-sel"); if(s && PLACES.some(p=>p.id===s)) start=s; }catch(e){}
+select(start);
+</script>
