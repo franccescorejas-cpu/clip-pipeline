@@ -35,3 +35,17 @@ Preview single frames: `node render.js sims/sim001.html out/prev --preview=0,6,2
 ## Notes
 - The free voice reads clearly but can't act out emotion. ElevenLabs is the planned upgrade.
 - Splitting lines into separate pieces and shifting pitch per word sounded unnatural (v2), so v3 speaks whole sentences in one pass.
+
+## Engine v2 (`engine/`), used from EP003 on
+- `core.js`: renderer plus cinematic post-processing (bloom, depth of field, vignette, grain, flash, chromatic aberration), eased camera keyframes, holographic panels
+- `sim.js`: **Sim**, the recurring character, with jointed arms and legs, eyes with lids, eyebrows, five mouth shapes and natural blinking
+- `earth.js`: procedural planet surface and a quarter-cut Earth showing its real layer proportions
+
+Episode pipeline (EP003):
+```bash
+python3 ep003_audio.py out/ep003_music.wav                                   # original score and sound effects
+python3 voice/narrate.py sims/ep003.voice.json out/ep003_music.wav out/ep003_mix.wav   # voice and ducking (also writes _vo.wav)
+python3 captions.py out/ep003_mix_vo.wav out/ep003_words.json                 # word timings for captions
+node render.js sims/ep003.html out/ep003_video.mp4 30                         # about 20 min on CPU
+ffmpeg -i out/ep003_video.mp4 -i out/ep003_mix.wav -c:v copy -af loudnorm=I=-14:TP=-1.5 -c:a aac -b:a 192k -shortest EP003.mp4
+```

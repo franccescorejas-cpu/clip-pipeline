@@ -1,0 +1,14 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#000}</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script></head><body><div id="stage"></div>
+<script type="module">
+import * as THREE from "three"; import {createStage,cameraAt} from "/engine/core.js"; import {createSim} from "/engine/sim.js";
+const st=createStage(document.getElementById("stage")); const scene=new THREE.Scene(); scene.background=new THREE.Color(0x9cc9e6);
+scene.add(new THREE.HemisphereLight(0xdff0ff,0x6a7a5a,1.2)); const sun=new THREE.DirectionalLight(0xffe2b8,2.4); sun.position.set(2,4,3); sun.castShadow=true; scene.add(sun);
+const ground=new THREE.Mesh(new THREE.CircleGeometry(10,48),new THREE.MeshStandardMaterial({color:0xdfe9ef})); ground.rotation.x=-Math.PI/2; ground.receiveShadow=true; scene.add(ground);
+const sims=[createSim(),createSim(),createSim()]; sims.forEach((s,i)=>{s.root.position.x=(i-1)*.62; scene.add(s.root);});
+sims[0].expr({brows:1,mouth:"o"}); sims[0].pose({armL:[.6,-.3,.4],armR:[.6,-.3,.4],head:[-.1,0,0]});
+sims[1].expr({brows:.3,mouth:"grin",look:[0,0]}); sims[1].pose({armL:[2.6,0,.2],armR:[2.6,0,.2]});
+sims[2].expr({brows:-.6,mouth:"flat",blink:.45}); sims[2].pose({armL:[.25,.0,1.4],armR:[.25,0,1.4],head:[0,.2,.1]});
+window.renderAt=t=>{ cameraAt([{t:0,pos:[0,.75,3.4],look:[0,.55,0],fov:32}],0,st.camera); st.render(scene,t,{focus:2.5,aperture:.0008}); };
+window.DURATION=1; window.renderAt(0); window.READY=true;
+</script></body></html>

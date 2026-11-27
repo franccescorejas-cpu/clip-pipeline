@@ -15,3 +15,4 @@ for t,txt,sp in cfg["lines"]:
     print(f"{t:5.2f}: {s/SR:5.2f}-{e/SR:5.2f}{'  CUT!' if e-s<len(a) else ''}  {txt}")
 env=np.convolve(np.abs(vo),np.ones(4800)/4800,'same'); env=np.clip(env/(env.max()*.25),0,1); env=np.convolve(env,np.ones(9600)/9600,'same')
 mix=m*(1-.65*env)+vo*1.7; mix*=.95/np.abs(mix).max(); sf.write(sys.argv[3],mix,SR)
+sf.write(sys.argv[3].replace('.wav','_vo.wav'),vo/max(np.abs(vo).max(),1e-6)*.9,SR)
