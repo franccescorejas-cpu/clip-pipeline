@@ -1,0 +1,39 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<title>SIM #002</title>
+<style>
+@font-face{font-family:Bricolage;src:url(/node_modules/@fontsource/bricolage-grotesque/files/bricolage-grotesque-latin-800-normal.woff2) format("woff2");font-weight:800}
+@font-face{font-family:Bricolage;src:url(/node_modules/@fontsource/bricolage-grotesque/files/bricolage-grotesque-latin-600-normal.woff2) format("woff2");font-weight:600}
+@font-face{font-family:Inter;src:url(/node_modules/@fontsource/inter/files/inter-latin-600-normal.woff2) format("woff2");font-weight:600}
+@font-face{font-family:Inter;src:url(/node_modules/@fontsource/inter/files/inter-latin-800-normal.woff2) format("woff2");font-weight:800}
+@font-face{font-family:Mono;src:url(/node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-800-normal.woff2) format("woff2");font-weight:800}
+@font-face{font-family:Mono;src:url(/node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-600-normal.woff2) format("woff2");font-weight:600}
+html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:#000}
+#stage{position:absolute;inset:0}
+canvas{display:block}
+.hud{position:absolute;inset:0;pointer-events:none;color:#fff;font-family:Inter,sans-serif}
+.top{position:absolute;left:50px;right:50px;top:140px;display:flex;flex-direction:column;align-items:center;gap:18px;text-align:center}
+.tag{font:600 30px Mono,monospace;letter-spacing:.12em;color:#ffd166;background:rgba(0,0,0,.45);padding:8px 20px;border-radius:12px}
+.title{font:800 70px/1.04 Bricolage,sans-serif;letter-spacing:-.01em;text-shadow:0 4px 0 rgba(0,0,0,.55),0 0 30px rgba(0,0,0,.45)}
+.title em{font-style:normal;color:#ffd166}
+.meter{position:absolute;left:60px;top:640px;background:rgba(8,14,24,.72);border:3px solid rgba(255,255,255,.18);border-radius:26px;padding:18px 28px 20px;min-width:440px}
+.meter .k{font:600 26px Mono,monospace;letter-spacing:.14em;color:#9fb3c8}
+.meter .v{font:800 84px/1 Mono,monospace;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin-top:6px}
+.meter .u{font:800 44px Mono,monospace;color:#ffd166;margin-left:10px}
+.meter .x{font:600 30px Mono,monospace;color:#9fb3c8;margin-top:8px;font-variant-numeric:tabular-nums}
+.clock{position:absolute;right:60px;top:640px;background:rgba(8,14,24,.72);border:3px solid rgba(255,255,255,.18);border-radius:26px;padding:18px 26px;text-align:right}
+.clock .k{font:600 26px Mono,monospace;letter-spacing:.14em;color:#9fb3c8}
+.clock .v{font:800 64px/1 Mono,monospace;margin-top:6px;font-variant-numeric:tabular-nums}
+.toast{position:absolute;left:70px;right:70px;bottom:350px;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
+.toast .name{font:800 64px/1.05 Bricolage,sans-serif;background:#ffd166;color:#14100a;padding:10px 30px 14px;border-radius:20px;box-shadow:0 10px 0 rgba(0,0,0,.35)}
+.toast .size{font:800 40px Mono,monospace;color:#ffd166;background:rgba(8,14,24,.8);padding:6px 18px;border-radius:12px}
+.toast .line{font:800 48px/1.2 Inter,sans-serif;background:rgba(8,14,24,.8);padding:12px 26px;border-radius:18px;max-width:900px}
+.rule{position:absolute;left:50%;top:860px;transform:translateX(-50%);font:600 38px Inter,sans-serif;background:rgba(8,14,24,.78);padding:14px 26px;border-radius:16px;white-space:nowrap}
+.end{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:30px;text-align:center;padding:0 80px;background:rgba(3,6,12,.62)}
+.end .big{font:800 92px/1.05 Bricolage,sans-serif;text-shadow:0 4px 0 rgba(0,0,0,.6)}
+.end .big em{font-style:normal;color:#ffd166}
+.end .small{font:800 46px Inter,sans-serif;color:#cfe0ee}
+.end .cta{font:800 44px Mono,monospace;color:#14100a;background:#ffd166;padding:14px 30px;border-radius:18px}
+</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+</head><body>
