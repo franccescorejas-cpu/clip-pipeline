@@ -5,6 +5,7 @@ Income projects built with Claude. The island map shows every strategy, what it 
 
 | Folder | What's in it |
 |---|---|
+| `studio/` | Studio brief, episode slate, full production packages |
 | `LEARNINGS.md` | What we learned from the reels and TikToks: formats, hooks, what's hype |
 | `island/` | The strategy map |
 | `sim-studio/` | Engine for "what if" simulation videos (SIM #001 done) |
