@@ -1,0 +1,330 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>EP004 Caffeine</title>
+<style>
+@font-face{font-family:Bricolage;src:url(/node_modules/@fontsource/bricolage-grotesque/files/bricolage-grotesque-latin-800-normal.woff2) format("woff2");font-weight:800}
+@font-face{font-family:Mono;src:url(/node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-800-normal.woff2) format("woff2");font-weight:800}
+@font-face{font-family:Mono;src:url(/node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-600-normal.woff2) format("woff2");font-weight:600}
+html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:#000}
+#stage{position:absolute;inset:0}
+.lab{position:absolute;font:800 46px Bricolage,sans-serif;color:#fff;white-space:nowrap;transform:translate(-50%,-50%);letter-spacing:.02em;
+  padding:8px 22px;border-radius:14px;opacity:0}
+.lab small{display:block;font:600 22px Mono,monospace;letter-spacing:.2em;text-align:center;opacity:.85}
+.gold{color:#ffd27a;border:3px solid rgba(255,190,80,.85);background:rgba(60,35,0,.45);text-shadow:0 0 18px rgba(255,180,60,.9);box-shadow:0 0 30px rgba(255,170,40,.35)}
+.purp{color:#e6c8ff;border:3px solid rgba(190,120,255,.85);background:rgba(40,0,70,.45);text-shadow:0 0 18px rgba(190,120,255,.9);box-shadow:0 0 30px rgba(170,90,255,.35)}
+.cyan{color:#dff8ff;border:3px solid rgba(127,227,255,.85);background:rgba(0,40,60,.45);text-shadow:0 0 18px rgba(127,227,255,.9);box-shadow:0 0 30px rgba(127,227,255,.3)}
+.red{color:#ffd0d0;border:3px solid rgba(255,90,90,.9);background:rgba(70,0,0,.5);text-shadow:0 0 18px rgba(255,80,80,.9);box-shadow:0 0 30px rgba(255,60,60,.35)}
+#meter{position:absolute;left:90px;right:90px;top:300px;opacity:0}
+#meter b{display:block;font:600 26px Mono,monospace;letter-spacing:.2em;color:#e6c8ff;margin-bottom:10px}
+#meter .tr{height:30px;border-radius:16px;background:rgba(255,255,255,.12);overflow:hidden;border:2px solid rgba(190,120,255,.5)}
+#meter .fl{height:100%;width:0;background:linear-gradient(90deg,#7a3cff,#d48cff);box-shadow:0 0 24px #b070ff}
+canvas#ov{position:absolute;inset:0}
+</style></head><body>
+<div id="stage"></div><canvas id="ov" width="1080" height="1920"></canvas>
+<div id="meter"><b>SLEEP PRESSURE</b><div class="tr"><div class="fl" id="fl"></div></div></div>
+<div class="lab" id="L1"></div><div class="lab" id="L2"></div><div class="lab" id="L3"></div>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { createStage, cameraAt, smooth, ease, easeOut, lerp, rnd, reseed, glowTexture, clamp } from "/engine/core.js";
+const Q = new URLSearchParams(location.search); const SEG = Q.get("seg"); const DUR = +Q.get("dur"); const CF = +(Q.get("cf") || .55);
+const st = createStage(document.getElementById("stage"));
+const ov = document.getElementById("ov").getContext("2d");
+const $ = id => document.getElementById(id);
+const GLOW = glowTexture();
+
+// ---------------- molecules (2D-accurate purine skeleton, ball & stick) ----------------
+const EL = { C: [0x3a3f48, .34], N: [0x3d7bff, .33], O: [0xff3b3b, .33], H: [0xf2f2f2, .2] };
+function purine() {
+  const A = { N1: [-.866, .5], C2: [-.866, -.5], N3: [0, -1], C4: [.866, -.5], C5: [.866, .5], C6: [0, 1], N7: [1.817, .809], C8: [2.405, 0], N9: [1.817, -.809] };
+  const B = [["N1","C2"],["C2","N3"],["N3","C4"],["C4","C5"],["C5","C6"],["C6","N1"],["C5","N7"],["N7","C8"],["C8","N9"],["N9","C4"]];
+  return { A, B };
+}
+const out = (p, c, L = 1.15) => { const dx = p[0] - c[0], dy = p[1] - c[1], l = Math.hypot(dx, dy); return [p[0] + dx / l * L, p[1] + dy / l * L]; };
+function caffeineAtoms() {
+  const { A, B } = purine(); const atoms = Object.entries(A).map(([k, p]) => [k[0], p[0], p[1], 0, true]); const bonds = B.map(b => [A[b[0]], A[b[1]]]);
+  const hc = [0, 0], pc = [1.554, 0];
+  const add = (from, el, c, L) => { const q = out(from, c, L); atoms.push([el, q[0], q[1], 0, false]); bonds.push([from, q]); return q; };
+  add(A.C2, "O", hc); add(A.C6, "O", hc);
+  for (const [n, c] of [[A.N1, hc], [A.N3, hc], [A.N7, pc]]) { const m = add(n, "C", c, 1.3); for (let k = 0; k < 3; k++) { const a = k * 2.094; const d = out(m, n, .1); atoms.push(["H", m[0] + (d[0] - m[0]) * 5 + Math.cos(a) * .25, m[1] + (d[1] - m[1]) * 5 + Math.sin(a) * .25, Math.sin(a + 1) * .5, false]); } }
+  add(A.C8, "H", pc, .9);
+  return { atoms, bonds };
+}
+function adenosineAtoms() {
+  const { A, B } = purine(); const atoms = Object.entries(A).map(([k, p]) => [k[0], p[0], p[1], 0, true]); const bonds = B.map(b => [A[b[0]], A[b[1]]]);
+  const hc = [0, 0], pc = [1.554, 0];
+  const add = (from, el, c, L, z = 0) => { const q = out(from, c, L); atoms.push([el, q[0], q[1], z, false]); bonds.push([from, q]); return q; };
+  const nh = add(A.C6, "N", hc); atoms.push(["H", nh[0] - .5, nh[1] + .6, 0, false], ["H", nh[0] + .5, nh[1] + .6, 0, false]);
+  add(A.C2, "H", hc, .9); add(A.C8, "H", pc, .9);
+  // ribose on N9
+  const d = [Math.cos(-1.2566), Math.sin(-1.2566)]; const c1 = [A.N9[0] + d[0], A.N9[1] + d[1]]; bonds.push([A.N9, c1]);
+  const cen = [c1[0] + d[0] * .851, c1[1] + d[1] * .851]; const a0 = Math.atan2(-d[1], -d[0]); const R = [];
+  for (let k = 0; k < 5; k++) { const a = a0 + k * 1.2566; R.push([cen[0] + Math.cos(a) * .851, cen[1] + Math.sin(a) * .851]); }
+  ["C", "C", "C", "C", "O"].forEach((el, k) => atoms.push([el, R[k][0], R[k][1], k % 2 ? .25 : -.2, false]));
+  for (let k = 0; k < 5; k++) bonds.push([R[k], R[(k + 1) % 5]]);
+  add(R[1], "O", cen, 1.1, .5); add(R[2], "O", cen, 1.1, -.5); const c5 = add(R[3], "C", cen, 1.1, .3); add(c5, "O", R[3], 1.1, .6);
+  return { atoms, bonds };
+}
+function molGeometry(M, glowCol) {
+  const gs = [];
+  const center = new THREE.Vector3(); M.atoms.forEach(a => center.add(new THREE.Vector3(a[1], a[2], a[3]))); center.divideScalar(M.atoms.length);
+  for (const [el, x, y, z, core] of M.atoms) {
+    const g = new THREE.SphereGeometry(EL[el][1], 20, 14); g.translate(x - center.x, y - center.y, z - center.z);
+    const c = new THREE.Color(EL[el][0]); if (core && glowCol) c.lerp(new THREE.Color(glowCol), .55);
+    const n = g.attributes.position.count, cols = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.toArray(cols, i * 3);
+    g.setAttribute("color", new THREE.BufferAttribute(cols, 3)); gs.push(g);
+  }
+  for (const [p, q] of M.bonds) {
+    const a = new THREE.Vector3(p[0], p[1], 0).sub(center), b = new THREE.Vector3(q[0], q[1], 0).sub(center);
+    const L = a.distanceTo(b); const g = new THREE.CylinderGeometry(.08, .08, L, 10);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()));
+    g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+    const n = g.attributes.position.count, cols = new Float32Array(n * 3); for (let i = 0; i < n; i++) new THREE.Color(0xb8c0cc).toArray(cols, i * 3);
+    g.setAttribute("color", new THREE.BufferAttribute(cols, 3)); gs.push(g);
+  }
+  return mergeGeometries(gs.map(g => g.toNonIndexed()));
+}
+const CAF = molGeometry(caffeineAtoms(), 0xffb020), ADO = molGeometry(adenosineAtoms(), 0xb060ff);
+const molMat = (emi) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .3, metalness: .1, emissive: emi, emissiveIntensity: .35 });
+
+function sprite(col, s, op = 1) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false })); m.scale.setScalar(s); return m; }
+function lights(scene, key = 0xffffff, rim = 0x7fe3ff) {
+  scene.add(new THREE.AmbientLight(0x404a60, .9));
+  const k = new THREE.DirectionalLight(key, 2.2); k.position.set(3, 5, 6); scene.add(k);
+  const r = new THREE.DirectionalLight(rim, 1.6); r.position.set(-5, 2, -4); scene.add(r);
+}
+function dust(scene, n, spread, col, size = .05) {
+  const g = new THREE.BufferGeometry(); const p = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) p[i] = (rnd() - .5) * spread; g.setAttribute("position", new THREE.BufferAttribute(p, 3));
+  const m = new THREE.PointsMaterial({ color: col, size, map: GLOW, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: .7 }); const o = new THREE.Points(g, m); scene.add(o); return o;
+}
+function label(id, html, cls, x, y, a) { const e = $(id); e.className = "lab " + cls; e.innerHTML = html; e.style.left = x + "px"; e.style.top = y + "px"; e.style.opacity = a; e.style.transform = `translate(-50%,-50%) scale(${.9 + .1 * a})`; }
+function hideLabels() { for (const i of ["L1", "L2", "L3"]) $(i).style.opacity = 0; $("meter").style.opacity = 0; ov.clearRect(0, 0, 1080, 1920); }
+const proj = (v, cam) => { const p = v.clone().project(cam); return [(p.x + 1) / 2 * 1080, (1 - p.y) / 2 * 1920]; };
+
+// ---------------- scene: BLOOD (inside a vessel, caffeine riding the bloodstream) ----------------
+function blood() {
+  reseed(11); const s = new THREE.Scene(); s.background = new THREE.Color(0x1a0204); s.fog = new THREE.FogExp2(0x2a0306, .09);
+  lights(s, 0xffd0c0, 0xff4040);
+  const R = 3, LEN = 80;
+  const wallMat = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { t: { value: 0 } },
+    vertexShader: `varying vec3 P; void main(){ P=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader: `uniform float t; varying vec3 P; float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}
+      float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+      void main(){ float a=atan(P.x,P.y); vec2 uv=vec2(a*3.,P.z*.6); float v=n(uv*2.)*.6+n(uv*6.)*.3+n(uv*18.)*.1;
+        float vein=smoothstep(.48,.5,n(uv*1.3+3.))*smoothstep(.54,.5,n(uv*1.3+3.));
+        vec3 c=mix(vec3(.35,.02,.03),vec3(.8,.12,.1),v)+vec3(1.,.3,.2)*vein*.6; gl_FragColor=vec4(c,1.); }` });
+  const tube = new THREE.Mesh(new THREE.CylinderGeometry(R, R, LEN, 64, 40, true), wallMat); tube.rotation.x = Math.PI / 2; tube.position.z = -LEN / 2 + 5; s.add(tube);
+  // red blood cells: biconcave lathe
+  const prof = []; for (let i = 0; i <= 16; i++) { const a = i / 16 * Math.PI; const r = .55 * Math.sin(a / 2) ** .7; prof.push(new THREE.Vector2(.02 + .5 * Math.sin(a * .5), .12 * Math.cos(a) * (.4 + .6 * Math.sin(a) ** 2))); }
+  const rbcG = new THREE.LatheGeometry(prof.map(p => new THREE.Vector2(p.x, p.y)), 32);
+  const N = 260; const rbc = new THREE.InstancedMesh(rbcG, new THREE.MeshStandardMaterial({ color: 0xc0101a, roughness: .45, emissive: 0x400004, side: THREE.DoubleSide }), N); s.add(rbc);
+  const cells = []; for (let i = 0; i < N; i++) { const a = rnd() * 6.28, r = Math.sqrt(rnd()) * (R - .6); cells.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, z: -rnd() * LEN + 5, rx: rnd() * 6, ry: rnd() * 6, sp: .7 + rnd() * .6, w: rnd() * 6 }); }
+  const NC = 70; const caf = new THREE.InstancedMesh(CAF, molMat(0xffa000), NC); s.add(caf);
+  const cm = []; for (let i = 0; i < NC; i++) { const a = rnd() * 6.28, r = Math.sqrt(rnd()) * (R - .8); cm.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, z: -rnd() * LEN + 5, rx: rnd() * 6, sp: .9 + rnd() * .4 }); }
+  const cg = []; for (let i = 0; i < NC; i++) { const g = sprite(0xffb030, 1.2, .4); s.add(g); cg.push(g); }
+  dust(s, 1500, 6, 0xff9080, .04);
+  const M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1);
+  return { scene: s, frame(t) {
+    wallMat.uniforms.t.value = t; const camZ = -t * 3.2;
+    st.camera.position.set(Math.sin(t * .4) * .4, Math.cos(t * .3) * .3, camZ + 4); st.camera.lookAt(Math.sin(t * .4 + .5) * .3, 0, camZ - 6); st.camera.fov = 62; st.camera.updateProjectionMatrix();
+    tube.position.z = camZ - LEN / 2 + 10;
+    cells.forEach((c, i) => { let z = c.z - t * 5 * c.sp; z = camZ + 8 - ((camZ + 8 - z) % LEN + LEN) % LEN; e.set(c.rx + t * .7, c.ry + t * .5, 0); q.setFromEuler(e);
+      M.compose(new THREE.Vector3(c.x + Math.sin(t + c.w) * .15, c.y + Math.cos(t * .8 + c.w) * .15, z), q, one); rbc.setMatrixAt(i, M); }); rbc.instanceMatrix.needsUpdate = true;
+    cm.forEach((c, i) => { let z = c.z - t * 5.4 * c.sp; z = camZ + 8 - ((camZ + 8 - z) % LEN + LEN) % LEN; e.set(c.rx + t * 1.3, c.rx * 2 + t, 0); q.setFromEuler(e);
+      const p = new THREE.Vector3(c.x, c.y, z); M.compose(p, q, new THREE.Vector3(.16, .16, .16)); caf.setMatrixAt(i, M); cg[i].position.copy(p); }); caf.instanceMatrix.needsUpdate = true;
+    hideLabels(); label("L1", "CAFFEINE<small>ENTERING YOUR BLOOD</small>", "gold", 540, 560, smooth(.6, 1.1, t) * (1 - smooth(DUR - .5, DUR - .1, t)));
+    return { bloom: .7, bloomThreshold: .65, focus: 5, aperture: .002, maxblur: .008, vignette: .5, tint: [1.05, .95, .95] };
+  } };
+}
+
+// ---------------- scene: BRAIN (particle brain, neurons firing, caffeine crossing the barrier) ----------------
+function brain(mode) {
+  reseed(5); const s = new THREE.Scene(); s.background = new THREE.Color(0x020409);
+  const N = 60000; const pos = new Float32Array(N * 3), seed = new Float32Array(N);
+  const fold = (x, y, z) => .055 * Math.sin(x * 9 + Math.sin(z * 7) * 2) * Math.sin(z * 8 + Math.sin(y * 6) * 2) + .03 * Math.sin(y * 14 + x * 5);
+  for (let i = 0; i < N; i++) {
+    let x, y, z, l; do { x = rnd() * 2 - 1; y = rnd() * 2 - 1; z = rnd() * 2 - 1; l = Math.hypot(x, y, z); } while (l > 1 || l < .1);
+    x /= l; y /= l; z /= l; const side = x >= 0 ? 1 : -1; const depth = i % 5 === 0 ? .55 + rnd() * .4 : 1;
+    let r = (1 + fold(x, y, z)) * depth; let px = x * .72 * r + side * .05, py = y * .78 * r, pz = z * 1.0 * r;
+    if (py < -.35) py = -.35 + (py + .35) * .5;   // flatter base
+    pos.set([px, py, pz], i * 3); seed[i] = rnd();
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("seed", new THREE.BufferAttribute(seed, 1));
+  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { t: { value: 0 }, rate: { value: 1 }, hot: { value: 0 }, sz: { value: 1 } },
+    vertexShader: `attribute float seed; uniform float t,rate,hot,sz; varying vec3 C; varying float A;
+      void main(){ vec4 mv=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mv;
+        float w=0.; for(int k=0;k<4;k++){ float fk=float(k); vec3 src=vec3(sin(fk*2.1+floor(t*rate*.5+fk*.25)*1.7),cos(fk*1.3+floor(t*rate*.5+fk*.25)*2.3)*.6,sin(fk*.7+floor(t*rate*.5+fk*.25)*3.1));
+          float ph=fract(t*rate*.5+fk*.25); float d=length(position-src*.8); w+=smoothstep(.12,0.,abs(d-ph*2.))*(1.-ph); }
+        float sp=step(.997,fract(seed*91.+t*rate*.7));
+        C=mix(vec3(.15,.45,1.),vec3(1.,.55,.15),hot)*(.14+w*1.0)+vec3(1.)*sp*.8; A=.5+w*.6;
+        gl_PointSize=(1.6+seed*1.6+w*3.)*sz*(4./-mv.z); }`,
+    fragmentShader: `varying vec3 C; varying float A; void main(){ float d=length(gl_PointCoord-.5); if(d>.5)discard; gl_FragColor=vec4(C*smoothstep(.5,0.,d)*A,1.); }` });
+  const pts = new THREE.Points(g, mat); s.add(pts);
+  // blood-brain barrier: hexagonal shell
+  const shellM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { t: { value: 0 }, op: { value: 0 } },
+    vertexShader: `varying vec3 P; varying vec3 N; varying vec3 V; void main(){ P=position; N=normalize(normalMatrix*normal); vec4 mv=modelViewMatrix*vec4(position,1.); V=normalize(-mv.xyz); gl_Position=projectionMatrix*mv; }`,
+    fragmentShader: `uniform float t,op; varying vec3 P; varying vec3 N; varying vec3 V;
+      float hex(vec2 p){ p=abs(p); return max(dot(p,normalize(vec2(1.,1.73))),p.x); }
+      void main(){ vec2 uv=vec2(atan(P.x,P.z)*3.,P.y*6.); vec2 r=vec2(1.,1.73),hh=r*.5; vec2 a=mod(uv,r)-hh,b=mod(uv-hh,r)-hh; vec2 gv=dot(a,a)<dot(b,b)?a:b;
+        float e=smoothstep(.42,.5,hex(gv)); float f=pow(1.-abs(dot(N,V)),2.);
+        gl_FragColor=vec4(vec3(.3,.85,1.)*(e*.35+f*.25)*op,1.); }` });
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), shellM); shell.scale.set(.86, .9, 1.18); s.add(shell);
+  const NC = 46; const caf = new THREE.InstancedMesh(CAF, molMat(0xffa000), NC); s.add(caf); const cg = [];
+  const cm = []; for (let i = 0; i < NC; i++) { const d = new THREE.Vector3(rnd() - .5, rnd() - .3, rnd() - .5).normalize(); cm.push({ d, del: rnd() * 2.5, r0: 3 + rnd() * 2, rx: rnd() * 6 }); const gg = sprite(0xffb030, .35, .8); s.add(gg); cg.push(gg); }
+  dust(s, 900, 12, 0x6fa8ff, .03);
+  const M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  return { scene: s, frame(t) {
+    mat.uniforms.t.value = t; shellM.uniforms.t.value = t; hideLabels();
+    let look;
+    if (mode === "enter") {
+      const k = ease(clamp(t / DUR)); pts.rotation.y = -.6 + t * .12;
+      st.camera.position.set(lerp(2.6, .9, k), lerp(.8, .35, k), lerp(4.2, 1.9, k)); st.camera.lookAt(0, 0, 0); st.camera.fov = 40; st.camera.updateProjectionMatrix();
+      shellM.uniforms.op.value = smooth(.3, 1.2, t) * (1 - smooth(DUR - 1, DUR, t) * .6); shell.rotation.y = pts.rotation.y;
+      cm.forEach((c, i) => { const u = clamp((t - c.del) / 2.4); const r = lerp(c.r0, .55, easeOut(u)); const p = c.d.clone().multiplyScalar(r).applyAxisAngle(new THREE.Vector3(0, 1, 0), pts.rotation.y);
+        e.set(c.rx + t, c.rx + t * .7, 0); q.setFromEuler(e); M.compose(p, q, new THREE.Vector3(.025, .025, .025)); caf.setMatrixAt(i, M); cg[i].position.copy(p); cg[i].material.opacity = .9 * smooth(0, .2, u) * (1 - .5 * u); });
+      caf.instanceMatrix.needsUpdate = true; mat.uniforms.rate.value = 1;
+      label("L1", "BLOOD-BRAIN BARRIER", "cyan", 540, 420, smooth(.8, 1.3, t) * (1 - smooth(DUR - .6, DUR - .2, t)));
+      look = { bloom: 1.0, bloomThreshold: .55, focus: 3, aperture: .0008, maxblur: .004, vignette: .45 };
+    } else {   // peak: brain firing hard, orange, ECG overlay
+      caf.visible = false; cg.forEach(x => x.visible = false); shellM.uniforms.op.value = 0;
+      pts.rotation.y = .4 + t * .25; const k = smooth(0, 1.5, t);
+      st.camera.position.set(Math.sin(t * .2) * .4 + 1.6, .5, 2.9 - t * .08); st.camera.lookAt(0, 0, 0); st.camera.fov = 40; st.camera.updateProjectionMatrix();
+      mat.uniforms.rate.value = 1 + 2.4 * k; mat.uniforms.hot.value = .2 + .6 * k; mat.uniforms.sz.value = 1;
+      ecg(t, k); look = { bloom: 1.2, bloomThreshold: .5, focus: 3, aperture: .0008, maxblur: .004, vignette: .45, flash: .25 * Math.max(0, 1 - ((t * (1.13 + .27 * k)) % 1) * 8) * k };
+      const lab = [["ADRENALINE", "red", .3], ["HEART RATE ↑", "red", 1.4], ["DOPAMINE ↑", "gold", 2.5]];
+      lab.forEach(([s_, c, t0], j) => label("L" + (j + 1), s_, c, 540, 400 + j * 110, smooth(t0, t0 + .3, t)));
+    }
+    return look;
+  } };
+}
+function ecg(t, k) {
+  const g = ov; const y0 = 1180, x0 = 60, W = 960; g.save(); g.fillStyle = "rgba(10,0,0,.45)"; g.strokeStyle = "rgba(255,90,90,.7)"; g.lineWidth = 3;
+  g.beginPath(); g.roundRect(x0 - 20, y0 - 150, W + 40, 230, 24); g.fill(); g.stroke();
+  const bpm = Math.round(66 + 22 * k); g.font = "800 64px Mono"; g.fillStyle = "#ff6b6b"; g.textAlign = "right"; g.fillText(bpm + " BPM", x0 + W, y0 - 70);
+  g.font = "600 24px Mono"; g.textAlign = "left"; g.fillStyle = "#ffb0b0"; g.fillText("HEART RATE", x0, y0 - 100);
+  g.beginPath(); g.lineWidth = 6; g.strokeStyle = "#ff4d4d"; g.shadowColor = "#ff2020"; g.shadowBlur = 24;
+  const per = 60 / bpm; for (let i = 0; i <= 300; i++) { const x = x0 + i / 300 * W; const tt = t - (1 - i / 300) * 2.2; const ph = ((tt % per) + per) % per / per;
+    let v = 0; if (ph < .04) v = -ph / .04 * .2; else if (ph < .07) v = 1.4 * Math.sin((ph - .04) / .03 * Math.PI); else if (ph < .1) v = -.4 * Math.sin((ph - .07) / .03 * Math.PI); else if (ph > .3 && ph < .45) v = .25 * Math.sin((ph - .3) / .15 * Math.PI);
+    const y = y0 + 20 - v * 55; i ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); g.restore();
+}
+
+// ---------------- scene: SYNAPSE (membrane, receptors, adenosine / caffeine) ----------------
+function synapse(mode) {
+  reseed(21); const s = new THREE.Scene(); s.background = new THREE.Color(0x05030c); s.fog = new THREE.FogExp2(0x0a0618, .07);
+  lights(s, 0xfff0ff, 0x9a70ff);
+  // lipid bilayer heads
+  const GX = 70, GZ = 70, SP = .3; const heads = new THREE.InstancedMesh(new THREE.SphereGeometry(.15, 14, 10), new THREE.MeshStandardMaterial({ color: 0x3a6ea8, roughness: .35, emissive: 0x0a1a40 }), GX * GZ); s.add(heads);
+  const M = new THREE.Matrix4(); let i = 0; const hY = (x, z) => .08 * Math.sin(x * .7) * Math.cos(z * .5);
+  for (let a = 0; a < GX; a++) for (let b = 0; b < GZ; b++) { const x = (a - GX / 2) * SP + (b % 2) * SP / 2, z = (b - GZ / 2) * SP * .87; M.makeTranslation(x, hY(x, z) + (rnd() - .5) * .04, z); heads.setMatrixAt(i++, M); }
+  const tails = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshStandardMaterial({ color: 0x0b1630, roughness: .9 })); tails.rotation.x = -Math.PI / 2; tails.position.y = -.12; s.add(tails);
+  // receptors: glowing lathe cups embedded in the membrane
+  const prof = [[.0, -.3], [.55, -.3], [.75, 0], [.8, .45], [.62, .75], [.45, .62], [.38, .2], [.2, .15], [0, .15]].map(p => new THREE.Vector2(p[0], p[1]));
+  const recG = new THREE.LatheGeometry(prof, 40);
+  const recs = []; const NR = 14;
+  const spots = [[0, 0], [-2.2, -1], [2.1, -1.4], [-1.2, 1.9], [1.6, 1.6], [-3.6, 1], [3.5, .8], [-.4, -3], [-3, -3.2], [3, -3.4], [0, 3.6], [-4.6, -1.6], [4.8, -1.2], [-2, 4]];
+  for (let k = 0; k < NR; k++) { const m = new THREE.MeshStandardMaterial({ color: 0x2bd4c0, roughness: .3, emissive: 0x0a6050, emissiveIntensity: .6 });
+    const r = new THREE.Mesh(recG, m); r.position.set(spots[k][0], 0, spots[k][1]); r.scale.setScalar(.9); s.add(r); const gl = sprite(0x40ffe0, 1.4, .25); gl.position.set(spots[k][0], .5, spots[k][1]); s.add(gl); recs.push({ r, m, gl }); }
+  // extra receptors (for tolerance)
+  const extra = []; for (let k = 0; k < 16; k++) { const m = new THREE.MeshStandardMaterial({ color: 0x2bd4c0, roughness: .3, emissive: 0x0a6050, emissiveIntensity: .6 });
+    const r = new THREE.Mesh(recG, m); const x = (rnd() - .5) * 9, z = (rnd() - .5) * 8; r.position.set(x, 0, z); r.scale.setScalar(0); s.add(r); extra.push({ r, m, del: k * .12 + rnd() * .2 }); }
+  // molecule pools
+  const NA = 220, NC = 14; const ado = new THREE.InstancedMesh(ADO, molMat(0x8030ff), NA), caf = new THREE.InstancedMesh(CAF, molMat(0xffa000), NC); s.add(ado, caf);
+  const A = []; for (let k = 0; k < NA; k++) A.push({ x: (rnd() - .5) * 12, y: 1 + rnd() * 5, z: (rnd() - .5) * 10, ph: rnd() * 6, rx: rnd() * 6, dock: k < NR ? k : -1 });
+  const ag = []; for (let k = 0; k < 40; k++) { const g = sprite(0xa060ff, .7, .3); s.add(g); ag.push(g); }
+  const cgl = []; for (let k = 0; k < NC; k++) { const g = sprite(0xffb030, 1.2, .8); s.add(g); cgl.push(g); }
+  dust(s, 800, 16, 0x9a80ff, .04);
+  const q = new THREE.Quaternion(), e = new THREE.Euler(); const V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const recTop = k => V(recs[k].r.position.x, .55, recs[k].r.position.z);
+  function setMol(im, k, p, rot, sc) { e.set(rot, rot * .7, rot * .3); q.setFromEuler(e); M.compose(p, q, V(sc, sc, sc)); im.setMatrixAt(k, M); }
+  return { scene: s, frame(t) {
+    hideLabels(); const T = t;
+    // camera
+    const keys = { adeno: [{ t: 0, pos: [0, 7.5, 9], look: [0, 0, 0], fov: 40 }, { t: DUR, pos: [1.2, 3.6, 5.2], look: [0, .4, 0], fov: 40 }],
+      jam: [{ t: 0, pos: [-1, 3.2, 4.6], look: [0, .4, 0], fov: 40 }, { t: DUR, pos: [.6, 2.9, 4.3], look: [0, .5, 0], fov: 40 }],
+      flood: [{ t: 0, pos: [0, 6, 9.5], look: [0, 1, 0], fov: 42 }, { t: DUR, pos: [0, 4.6, 7], look: [0, .5, 0], fov: 42 }],
+      grow: [{ t: 0, pos: [0, 10, 7], look: [0, 0, 0], fov: 40 }, { t: DUR, pos: [0, 12, 8.5], look: [0, 0, 0], fov: 40 }] }[mode];
+    const shake = mode === "flood" ? .12 * smooth((DUR * .55 * CF / .55), (DUR * .6 * CF / .55), t) * (1 - smooth((DUR * .6 * CF / .55), DUR, t)) : 0;
+    const fd = cameraAt(keys, t, st.camera, shake, t);
+    let fillV = 0; const nA = mode === "flood" ? NA : mode === "grow" ? 60 : 90;
+    for (let k = 0; k < NA; k++) {
+      const a = A[k]; let p = V(a.x + Math.sin(T * .4 + a.ph) * .5, a.y + Math.sin(T * .6 + a.ph) * .3, a.z + Math.cos(T * .3 + a.ph) * .5); let sc = k < nA ? .13 : 0;
+      if (mode === "adeno" && a.dock >= 0) { const u = smooth(.6 + a.dock * .25, 1.6 + a.dock * .25, t); p.lerp(recTop(a.dock), u); if (u > .95) fillV++; }
+      if (mode === "jam" && a.dock >= 0) { const bounce = smooth(1.2 + a.dock * .1, 2 + a.dock * .1, t); p = recTop(a.dock).add(V(Math.sin(a.ph) * 2.5 * bounce, 2.2 * bounce, Math.cos(a.ph) * 2 * bounce)); }
+      if (mode === "flood") { const hov = V(a.x * .6, 1.2 + (a.y - 1) * .2, a.z * .5 - 1); p.lerp(hov, smooth(0, (DUR * .5 * CF / .55), t)); if (a.dock >= 0 || k < 60) { const tgt = recs[k % NR] ? recTop(k % NR).add(V(0, (k / NR | 0) * .12, 0)) : p; p.lerp(tgt, smooth((DUR * .55 * CF / .55) + (k % 13) * .03, (DUR * .62 * CF / .55) + (k % 13) * .03, t)); } }
+      setMol(ado, k, p, a.rx + T * .8, sc); if (k < ag.length) { ag[k].position.copy(p); ag[k].material.opacity = sc ? .3 : 0; }
+    }
+    ado.instanceMatrix.needsUpdate = true;
+    // caffeine
+    for (let k = 0; k < NC; k++) {
+      let p = V(0, -50, 0), sc = 0;
+      if (mode === "jam") { const u = smooth(.2 + k * .07, 1.3 + k * .07, t); p = V(Math.sin(k) * 6, 6, Math.cos(k) * 5).lerp(recTop(k), easeOut(u)); sc = .15; }
+      if (mode === "flood") { const u = smooth((DUR * .45 * CF / .55) + k * .02, (DUR * .58 * CF / .55) + k * .02, t); p = recTop(k).lerp(V(Math.sin(k) * 7, 7, Math.cos(k) * 6), u); sc = .15 * (1 - u); }
+      setMol(caf, k, p, k + T * (mode === "jam" ? .3 : 1.5), sc); cgl[k].position.copy(p); cgl[k].material.opacity = sc ? .8 : 0;
+    }
+    caf.instanceMatrix.needsUpdate = true;
+    // receptor colors: teal empty, purple = adenosine docked (sleepy), gold = blocked
+    recs.forEach((R, k) => { let col = new THREE.Color(0x2bd4c0), em = new THREE.Color(0x0a6050);
+      if (mode === "adeno" && smooth(.6 + k * .25, 1.6 + k * .25, t) > .9) { col.set(0xa060ff); em.set(0x5010a0); }
+      if (mode === "jam" && smooth(.2 + k * .07, 1.3 + k * .07, t) > .9) { col.set(0xffb020); em.set(0x804000); }
+      if (mode === "flood") { const u = smooth((DUR * .55 * CF / .55), (DUR * .65 * CF / .55), t); if (t < (DUR * .5 * CF / .55)) { col.set(0xffb020); em.set(0x804000); } else if (u > .5) { col.set(0xa060ff); em.set(0x7020e0); } }
+      if (mode === "grow") { col.set(0xa060ff); em.set(0x5010a0); }
+      R.m.color.copy(col); R.m.emissive.copy(em); R.gl.material.color.copy(col); });
+    extra.forEach(x => { const u = mode === "grow" ? easeOut(smooth(.8 + x.del, 1.4 + x.del, t)) : 0; x.r.scale.setScalar(.9 * u * (1 + .25 * Math.sin(clamp((t - .8 - x.del) / .6) * Math.PI))); x.m.color.set(0xa060ff); x.m.emissive.set(0x5010a0); });
+    // labels & meter
+    if (mode === "adeno") {
+      $("meter").style.opacity = smooth(.2, .6, t); $("fl").style.width = (8 + 88 * smooth(.5, DUR - .6, t)) + "%";
+      const pA = proj(recTop(0).add(V(0, .9, 0)), st.camera); label("L1", "ADENOSINE<small>THE \"TIRED\" MOLECULE</small>", "purp", 540, 640, smooth(.4, .8, t));
+      label("L2", "RECEPTOR", "cyan", pA[0], pA[1] + 260, smooth(.9, 1.3, t) * (1 - smooth(2.6, 3, t)));
+    }
+    if (mode === "jam") { label("L1", "CAFFEINE<small>SAME SHAPE · WRONG KEY</small>", "gold", 540, 520, smooth(.2, .6, t)); label("L2", "BLOCKED", "red", 540, 700, smooth(1.6, 1.9, t)); }
+    if (mode === "flood") { $("meter").style.opacity = 1; $("fl").style.width = (60 + 40 * smooth(0, (DUR * .5 * CF / .55), t)) + "%";
+      label("L1", "BACKLOG BUILDING", "purp", 540, 520, smooth(.2, .6, t) * (1 - smooth((DUR * .55 * CF / .55), (DUR * .6 * CF / .55), t))); label("L2", "THE CRASH", "red", 540, 600, smooth((DUR * .6 * CF / .55), (DUR * .65 * CF / .55), t)); }
+    if (mode === "grow") { label("L1", "MORE RECEPTORS<small>TOLERANCE</small>", "purp", 540, 520, smooth(.3, .7, t));
+      const n = 14 + Math.round(extra.filter(x => x.r.scale.x > .45).length); label("L2", `${n} RECEPTORS`, "cyan", 540, 680, smooth(.6, 1, t)); }
+    const fl = mode === "flood" ? .28 * smooth((DUR * .58 * CF / .55), (DUR * .6 * CF / .55), t) * (1 - smooth((DUR * .6 * CF / .55), (DUR * .75 * CF / .55), t)) : 0;
+    return { bloom: .9, bloomThreshold: .45, focus: fd, aperture: .0025, maxblur: .008, vignette: .5, flash: fl, ca: mode === "flood" ? 3 * fl : 0 };
+  } };
+}
+
+// ---------------- scene: MOLS (caffeine vs adenosine, shared core) ----------------
+function mols() {
+  const s = new THREE.Scene(); s.background = new THREE.Color(0x04050b); lights(s, 0xffffff, 0x9fb8ff);
+  const c = new THREE.Mesh(CAF, molMat(0xffa000)), a = new THREE.Mesh(ADO, molMat(0x8030ff)); s.add(c, a);
+  const gc = sprite(0xffb030, 6, .25), ga = sprite(0xa060ff, 7, .25); s.add(gc, ga); dust(s, 700, 20, 0x7f9fff, .05);
+  return { scene: s, frame(t) {
+    hideLabels(); const k = ease(clamp(t / 1.2));
+    c.position.set(0, lerp(7, 3.6, k), 0); a.position.set(-.6, -2.6, 0); a.position.y = lerp(-8, -3.4, k);
+    c.rotation.set(Math.sin(t * .6) * .25, Math.sin(t * .5) * .5, 0); a.rotation.set(Math.sin(t * .6 + 1) * .25, Math.sin(t * .5) * .5, 0);
+    gc.position.copy(c.position); ga.position.copy(a.position);
+    st.camera.position.set(0, 0, 21 - t * .4); st.camera.lookAt(0, 0, 0); st.camera.fov = 42; st.camera.updateProjectionMatrix();
+    label("L1", "CAFFEINE", "gold", 540, 330, smooth(.5, .9, t)); label("L2", "ADENOSINE", "purp", 540, 1640, smooth(.7, 1.1, t));
+    label("L3", "SAME CORE SHAPE", "cyan", 540, 960, smooth(1.4, 1.8, t));
+    return { bloom: .6, bloomThreshold: .75, dof: false, vignette: .45 };
+  } };
+}
+
+// ---------------- scene: HALF-LIFE graph ----------------
+function half() {
+  const s = new THREE.Scene(); s.background = new THREE.Color(0x03060c); dust(s, 1200, 30, 0x5f8fff, .06);
+  return { scene: s, frame(t) {
+    hideLabels(); st.camera.position.set(Math.sin(t * .2), 0, 12 - t * .3); st.camera.lookAt(0, 0, 0);
+    const g = ov, x0 = 120, x1 = 980, y0 = 1180, y1 = 560; g.save(); g.strokeStyle = "rgba(127,227,255,.35)"; g.lineWidth = 2;
+    for (let i = 0; i <= 4; i++) { const y = y0 - (y0 - y1) * i / 4; g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); }
+    g.font = "800 34px Mono"; g.fillStyle = "#cfe8ff"; g.textAlign = "center";
+    const T = [["3 PM", 0], ["8 PM", .5], ["1 AM", 1]]; T.forEach(([l, u]) => g.fillText(l, x0 + (x1 - x0) * u, y0 + 60));
+    g.font = "600 26px Mono"; g.fillStyle = "#7fe3ff"; g.textAlign = "left"; g.fillText("CAFFEINE IN YOUR BLOOD", x0, y1 - 60);
+    const P = clamp((t - .3) / (DUR * .7)); g.beginPath(); g.lineWidth = 9; g.strokeStyle = "#ffb030"; g.shadowColor = "#ff9a00"; g.shadowBlur = 30;
+    let lx = x0, ly = y1; for (let i = 0; i <= 200 * P; i++) { const u = i / 200; lx = x0 + (x1 - x0) * u; ly = y0 - (y0 - y1) * Math.pow(.5, u * 2); i ? g.lineTo(lx, ly) : g.moveTo(lx, ly); } g.stroke();
+    g.shadowBlur = 0; g.fillStyle = "#fff"; g.beginPath(); g.arc(lx, ly, 14, 0, 7); g.fill();
+    const pct = Math.round(100 * Math.pow(.5, P * 2)); g.font = "800 120px Mono"; g.fillStyle = "#ffd27a"; g.textAlign = "center"; g.shadowColor = "#ff9a00"; g.shadowBlur = 30; g.fillText(pct + "%", 540, 420);
+    if (P > .5) { const mx = x0 + (x1 - x0) * .5, my = y0 - (y0 - y1) * .5; g.shadowBlur = 0; g.strokeStyle = "rgba(255,255,255,.6)"; g.setLineDash([12, 10]); g.lineWidth = 3; g.beginPath(); g.moveTo(mx, y0); g.lineTo(mx, my); g.stroke(); g.setLineDash([]); }
+    g.restore(); return { bloom: .7, bloomThreshold: .5, dof: false, vignette: .45 };
+  } };
+}
+
+const S = { blood: () => blood(), brain: () => brain("enter"), peak: () => brain("peak"), adeno: () => synapse("adeno"), mols: () => mols(), jam: () => synapse("jam"), half: () => half(), flood: () => synapse("flood"), grow: () => synapse("grow") }[SEG]();
+window.renderAt = t => { ov.clearRect(0, 0, 1080, 1920); const look = S.frame(t); st.render(S.scene, t, look); };
+window.DURATION = DUR;
+await document.fonts.ready; window.renderAt(0); window.READY = true;
+</script></body></html>
