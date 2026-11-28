@@ -17,3 +17,9 @@ Rig notes: arms need `Properties["ik_*_upperarm"]=0` for FK. `FK-UpperArm.L` rot
 
 **Credit (CC-BY-4.0), required wherever the video is shared:**
 This work is based on "Hoodie" (https://sketchfab.com/3d-models/hoodie-9140f9dde6124cbd8c4209ad7a3e09d8) by Ahmad Riazi (https://sketchfab.com/ahmadriazi) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+## Cartoon hoodie (v5, current)
+`cartoon_hoodie.py` builds a stylized hoodie on the posed body. A smooth inflated shell with the anatomy ironed out, a boxy torso, and tapered sleeves. Rolled tubes form the collar, cuffs and hem, a soft roll behind the neck is the hood, and it has a pouch pocket and drawstrings laid on the surface. Everything is bound to a body proxy with Surface Deform. It's made entirely in code, so no extra credit is needed.
+```bash
+blender -b sim_v3.blend --python cartoon_hoodie.py -- sim_v5.blend preview.png
+```
