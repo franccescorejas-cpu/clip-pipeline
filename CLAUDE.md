@@ -69,12 +69,13 @@ Commit with `git -c user.name="Claude" -c user.email="noreply@anthropic.com" com
 Do not open a PR unless the user asks.
 
 ## Status
-Finished: EP004 caffeine, EP005 alcohol, EP006 deep sea, EP007 sun vanished, EP008 tickle, EP009 painkiller (posted).
-Next: **EP010 "Anesthesia Doesn't Actually Put You to Sleep"** (propofol on GABA-A, PDB 6X3T, nerves going quiet, brain networks going dark).
-Backup: "What Happens in Your Brain When You Learn Something New".
-After EP010: build reusable scene templates (~8 types: body glass-man, cells, protein docking, nerve fiber, brain particles, tissue layer, scale dive, labels)
-and a batch mode (3-5 videos per overnight PC render).
-Pending: user regenerates the YouTube API key and stores it as a network secret (host `www.googleapis.com`, header `X-Goog-Api-Key`) so the daily trend scan can run; A/B caption test (yellow vs clean) results come from the user's post stats.
+Finished: EP004 caffeine, EP005 alcohol, EP006 deep sea, EP007 sun vanished, EP008 tickle, EP009 painkiller (posted; whooshes removed in the re-mix).
+Strategy pivot (after studying thebrainmaze): procedures/devices ("how doctors fix X"), warm maroon glass-body look, 60-75 s Shorts, logo bar on every frame,
+yellow tags with dotted pointer lines, hook = number + visual in the first second, -14 LUFS. One topic -> Short + TikTok + later a 2-min long-form. Daily volume.
+EP010 "How a Pacemaker Keeps Your Heart Beating" (~63 s): scenes built in `sims/ep010.html` on `engine/med.js` (pinkBody, heart + conduction, leadTube, device, ecg).
+PC flow: `python gen.py` (voice) then `python build.py all clean` with `set MB=4`, then `python build.py final full yellow`, then qc.py. `build.py all` = pick, plan (writes words.json), music, render, final.
+Next: EP011 anesthesia (propofol on GABA-A, 6X3T), then more procedures (stent, cataract, dialysis catheter...). Then reusable templates/batch mode (med.js is the start).
+Pending: user regenerates the YouTube API key and stores it as a network secret (host `www.googleapis.com`, header `X-Goog-Api-Key`) so the daily trend scan can run; A/B caption test (yellow vs clean).
 
 ## Saving credits
 Long sessions cost more per message. Start a new session per video. Use Sonnet for routine episode work, Opus only for hard bugs.
