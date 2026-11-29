@@ -75,6 +75,8 @@ Cloud can now do the whole flow when the PC is unreachable: voice (Chatterbox CP
 converted into ../samples), SwiftShader render with `CHROME_PATH=/opt/pw-browsers/chromium RENDER_GL=swiftshader` (~35 min for 35 s, 2 parallel jobs).
 After EP010: build reusable scene templates (~8 types: body glass-man, cells, protein docking, nerve fiber, brain particles, tissue layer, scale dive, labels)
 and a batch mode (3-5 videos per overnight PC render).
+Stats (Nov 29, YouTube): 333 views/7 days, 5 likes. Top: eerie "REC" particle short 191, "Night Shift Rules: 3,000 m under the ocean" 142 in 12 h.
+Scary/eerie formats beat the science ones so far: lean the science hooks toward eerie, make more "rules" horror.
 Pending: user regenerates the YouTube API key and stores it as a network secret (host `www.googleapis.com`, header `X-Goog-Api-Key`) so the daily trend scan can run; A/B caption test (yellow vs clean) results come from the user's post stats.
 
 ## Saving credits
