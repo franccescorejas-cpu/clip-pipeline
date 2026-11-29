@@ -3,6 +3,7 @@
 import sys, json, subprocess, os, re, urllib.parse, numpy as np, soundfile as sf
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE))
 from studio_config import ep, out_path, sh, render, use_clipper
+from tilecheck import black_tiles
 D = ep("ep009"); SR = 48000; FPS = 30; step = sys.argv[1]
 LINES = json.load(open(f"{HERE}/lines.json", encoding="utf-8"))
 # prepared assets (voice, score, word timings, plan) ship with the repo so the GPU PC can render without the cloud tools
@@ -79,7 +80,9 @@ if step == "render":
             render(f"sims/ep009.html?seg={n}&dur={d}&cues={q}", f"{D}/seg/{k:02d}_raw.mp4", FPS * MB)
             sh(f'ffmpeg -v error -y -i {k:02d}_raw.mp4 -vf "tmix=frames={MB},select=not(mod(n\\,{MB})),setpts=N/{FPS}/TB" -r {FPS} -c:v libx264 -crf 16 -pix_fmt yuv420p {k:02d}.mp4', cwd=f"{D}/seg")
         else: render(f"sims/ep009.html?seg={n}&dur={d}&cues={q}", f"{D}/seg/{k:02d}.mp4", FPS)
-        print("seg", k, n, d, cues_for(n, a, b), flush=True)
+        raw = f"{D}/seg/{k:02d}_raw.mp4" if MB > 1 else f"{D}/seg/{k:02d}.mp4"; bad = black_tiles(raw, FPS * MB)
+        if bad: sys.exit(f"FAIL seg {k} {n}: black-tile glitch frames at {bad[:12]} s (raw time). Do not use this render.")
+        print("seg", k, n, d, cues_for(n, a, b), "tiles OK", flush=True)
 if step == "final":
     cut = sys.argv[2] if len(sys.argv) > 2 else "full"
     DROP = []
