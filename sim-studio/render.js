@@ -11,10 +11,9 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,decodeURIComponent(q.
  const gl=process.env.RENDER_GL||'d3d11';
  const args=gl==='swiftshader'?['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']
    :[`--use-angle=${gl}`,'--enable-gpu','--ignore-gpu-blocklist','--force_high_performance_gpu',
-     // WebGL stays on the GPU, but the page (canvas + HTML labels) is composited and rasterized on the CPU.
-     // GPU compositing on the 4 GB card dropped tiles in heavy frames: solid black blocks at the same
-     // timestamps every run, seen as dark rectangles after motion blur. RENDER_COMPOSITE=gpu restores the old path.
-     ...(process.env.RENDER_COMPOSITE==='gpu'?[]:['--disable-gpu-compositing','--disable-gpu-rasterization'])];
+     // RENDER_COMPOSITE=cpu composites the page on the CPU (WebGL stays on the GPU). Off by default: the black
+     // rectangles it was meant to fix turned out to be NaN pixels in the scene, fixed in engine/core.js.
+     ...(process.env.RENDER_COMPOSITE==='cpu'?['--disable-gpu-compositing','--disable-gpu-rasterization']:[])];
  const b=await chromium.launch({args});
  const p=await b.newPage({viewport:{width:1080,height:1920},deviceScaleFactor:1});
  p.on('pageerror',e=>console.error('PAGEERR',e.message)); p.on('console',m=>{if(m.type()==='error')console.error('CONSOLE',m.text())});
