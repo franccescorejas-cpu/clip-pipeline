@@ -6,3 +6,5 @@ clipper/models/
 __pycache__/
 sim-studio/node_modules
 clipper/models
+sim-studio/sims/ep0[1-9][0-9].plan.json
+sim-studio/sims/ep0[1-9][0-9].words.json
