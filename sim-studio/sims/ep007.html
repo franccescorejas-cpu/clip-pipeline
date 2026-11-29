@@ -1,0 +1,306 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>EP007 Sun Vanished</title>
+<style>
+@font-face{font-family:Bricolage;src:url(/node_modules/@fontsource/bricolage-grotesque/files/bricolage-grotesque-latin-800-normal.woff2) format("woff2");font-weight:800}
+@font-face{font-family:Mono;src:url(/node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-800-normal.woff2) format("woff2");font-weight:800}
+@font-face{font-family:Mono;src:url(/node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-600-normal.woff2) format("woff2");font-weight:600}
+html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:#000}
+#stage{position:absolute;inset:0}
+.lab{position:absolute;font:800 46px Bricolage,sans-serif;color:#fff;white-space:nowrap;transform:translate(-50%,-50%);letter-spacing:.02em;padding:8px 22px;border-radius:14px;opacity:0}
+.lab small{display:block;font:600 22px Mono,monospace;letter-spacing:.2em;text-align:center;opacity:.85}
+.gold{color:#ffd27a;border:3px solid rgba(255,190,80,.85);background:rgba(60,35,0,.45);text-shadow:0 0 18px rgba(255,180,60,.9);box-shadow:0 0 30px rgba(255,170,40,.35)}
+.cyan{color:#dff8ff;border:3px solid rgba(127,227,255,.85);background:rgba(0,40,60,.45);text-shadow:0 0 18px rgba(127,227,255,.9);box-shadow:0 0 30px rgba(127,227,255,.3)}
+.red{color:#ffd0d0;border:3px solid rgba(255,90,90,.9);background:rgba(70,0,0,.5);text-shadow:0 0 18px rgba(255,80,80,.9);box-shadow:0 0 30px rgba(255,60,60,.35)}
+.green{color:#d0ffe0;border:3px solid rgba(48,255,128,.85);background:rgba(0,50,20,.45);text-shadow:0 0 18px rgba(48,255,128,.9);box-shadow:0 0 30px rgba(48,255,128,.3)}
+.ice{color:#eaf6ff;border:3px solid rgba(200,235,255,.9);background:rgba(20,40,60,.5);text-shadow:0 0 18px rgba(200,235,255,.9);box-shadow:0 0 30px rgba(200,235,255,.3)}
+#clock{position:absolute;top:150px;left:50%;transform:translateX(-50%);text-align:center;opacity:0}
+#clock small{display:block;font:600 24px Mono,monospace;letter-spacing:.22em;color:#ffd27a;margin-bottom:6px}
+#clock b{display:block;font:800 120px Mono,monospace;color:#fff;font-variant-numeric:tabular-nums;text-shadow:0 0 30px rgba(255,190,60,.7);
+  background:rgba(10,8,4,.55);border:3px solid rgba(255,190,80,.6);border-radius:28px;padding:4px 40px 10px}
+#temp{position:absolute;top:150px;left:50%;transform:translateX(-50%);text-align:center;opacity:0}
+#temp small{display:block;font:600 24px Mono,monospace;letter-spacing:.22em;color:#bfe6ff;margin-bottom:6px}
+#temp b{display:block;font:800 120px Mono,monospace;color:#eaf6ff;font-variant-numeric:tabular-nums;text-shadow:0 0 30px rgba(120,200,255,.8);
+  background:rgba(4,10,18,.55);border:3px solid rgba(160,220,255,.6);border-radius:28px;padding:4px 40px 10px}
+canvas#ov{position:absolute;inset:0}
+</style></head><body>
+<div id="stage"></div><canvas id="ov" width="1080" height="1920"></canvas>
+<div id="clock"><small>LAST SUNLIGHT ARRIVES IN</small><b id="cv">8:20</b></div>
+<div id="temp"><small>EARTH · AVERAGE TEMPERATURE</small><b id="tv">15°C</b></div>
+<div class="lab" id="L1"></div><div class="lab" id="L2"></div><div class="lab" id="L3"></div>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { createStage, cameraAt, smooth, ease, easeOut, lerp, rnd, reseed, glowTexture, clamp } from "/engine/core.js";
+const Q = new URLSearchParams(location.search); const SEG = Q.get("seg"); const DUR = +Q.get("dur");
+const G0 = +(Q.get("g0") || 0), CV = +(Q.get("cv") || 1), CE = +(Q.get("ce") || 30);   // global seg start, countdown start/end (global s)
+const st = createStage(document.getElementById("stage")); const ov = document.getElementById("ov").getContext("2d");
+const $ = id => document.getElementById(id); const GLOW = glowTexture(); const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const NOISE = `float h3(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
+float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<6;i++){s+=a*n3(p);p*=2.03;a*=.5;}return s;}`;
+
+// ---------- shared pieces ----------
+function sprite(col, s, op = 1) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false })); m.scale.setScalar(s); return m; }
+function stars(scene, n = 5000, R = 400) {
+  reseed(77); const p = [], c = [];
+  for (let i = 0; i < n; i++) { let v = V(rnd() - .5, rnd() - .5, rnd() - .5).normalize(); if (i % 3 === 0) { v.y *= .18; v.normalize(); }   // milky band
+    v.multiplyScalar(R); p.push(v.x, v.y, v.z); const k = rnd(); const col = k < .1 ? [1, .8, .6] : k < .2 ? [.7, .8, 1] : [1, 1, 1]; const b = .3 + rnd() ** 3 * 1.4; c.push(col[0] * b, col[1] * b, col[2] * b); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(c, 3));
+  const m = new THREE.PointsMaterial({ size: 2.2, sizeAttenuation: false, vertexColors: true, map: GLOW, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  const o = new THREE.Points(g, m); scene.add(o); return o;
+}
+function earth(R = 1) {
+  const U = { sun: { value: V(1, 0, 0) }, light: { value: 1 }, dead: { value: 0 }, freeze: { value: 0 }, city: { value: 0 }, t: { value: 0 }, viz: { value: 0 } };
+  const mat = new THREE.ShaderMaterial({ uniforms: U,
+    vertexShader: `varying vec3 vP; varying vec3 vW; varying vec3 vN; void main(){ vP=normalize(position); vN=normalize((modelMatrix*vec4(normal,0.)).xyz); vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
+    fragmentShader: `uniform vec3 sun; uniform float light,dead,freeze,city,t,viz; varying vec3 vP; varying vec3 vW; varying vec3 vN; ${NOISE}
+      void main(){ float c=fbm(vP*2.1+vec3(1.3,0.,4.1)); float land=smoothstep(.5,.525,c); float coast=smoothstep(.47,.5,c)*(1.-land);
+        float lat=abs(vP.y); float des=smoothstep(.15,.35,lat)*(1.-smoothstep(.35,.5,lat))*smoothstep(.45,.7,fbm(vP*4.));
+        vec3 ocean=mix(vec3(.02,.09,.25),vec3(.05,.24,.48),fbm(vP*5.))+vec3(.0,.08,.1)*coast;
+        vec3 green=mix(vec3(.12,.34,.12),vec3(.32,.46,.18),fbm(vP*9.)); vec3 desert=vec3(.72,.6,.4);
+        vec3 lnd=mix(green,desert,des); vec3 deadc=mix(vec3(.36,.27,.16),vec3(.45,.42,.38),fbm(vP*12.)); lnd=mix(lnd,deadc,dead);
+        vec3 col=mix(ocean,lnd,land);
+        float icecap=smoothstep(.82,.9,lat); float fr=smoothstep(1.-freeze*1.05,1.-freeze*1.05+.08,lat+fbm(vP*6.)*.12);
+        vec3 icec=mix(vec3(.82,.9,.97),vec3(.97,.99,1.),fbm(vP*14.)); col=mix(col,icec,max(icecap,fr));
+        float cl=smoothstep(.56,.78,fbm(vP*4.5+vec3(7.,t*.01,0.)))*.75*(1.-freeze*.6); col=mix(col,vec3(1.),cl);
+        float d=dot(normalize(vN),normalize(sun)); float lit=smoothstep(-.08,.25,d)*light;
+        vec3 vd=normalize(cameraPosition-vW); float rim=pow(1.-max(dot(vN,vd),0.),2.6);
+        vec3 outc=col*(.035+lit*1.05)+col*viz*.55;
+        float ct=smoothstep(.62,.66,fbm(vP*30.))*land*(1.-lit)*city*(1.-freeze); outc+=vec3(1.,.72,.35)*ct*1.4;
+        outc+=vec3(.3,.6,1.)*rim*(.15+.85*lit)*(1.-freeze*.3)+vec3(.5,.7,1.)*rim*viz*.35;
+        gl_FragColor=vec4(outc,1.);
+        #include <colorspace_fragment>
+      }` });
+  const m = new THREE.Mesh(new THREE.SphereGeometry(R, 128, 96), mat);
+  const atmoU = { sun: U.sun, light: U.light };
+  const atmo = new THREE.Mesh(new THREE.SphereGeometry(R * 1.035, 96, 64), new THREE.ShaderMaterial({ uniforms: atmoU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide,
+    vertexShader: `varying vec3 vN; varying vec3 vW; void main(){ vN=normalize((modelMatrix*vec4(normal,0.)).xyz); vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
+    fragmentShader: `uniform vec3 sun; uniform float light; varying vec3 vN; varying vec3 vW; void main(){ vec3 vd=normalize(cameraPosition-vW); float i=pow(clamp(.7+dot(vN,vd),0.,1.),3.); float l=.15+.85*smoothstep(-.3,.4,dot(vN,normalize(sun)))*light; gl_FragColor=vec4(vec3(.3,.58,1.)*i*l*1.2,1.); }` }));
+  const g = new THREE.Group(); g.add(m, atmo); g.userData.U = U; return g;
+}
+function moon(R = .27) {
+  const U = { sun: { value: V(1, 0, 0) }, light: { value: 1 } };
+  const m = new THREE.Mesh(new THREE.SphereGeometry(R, 96, 64), new THREE.ShaderMaterial({ uniforms: U,
+    vertexShader: `varying vec3 vP; varying vec3 vN; void main(){ vP=normalize(position); vN=normalize((modelMatrix*vec4(normal,0.)).xyz); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader: `uniform vec3 sun; uniform float light; varying vec3 vP; varying vec3 vN; ${NOISE}
+      void main(){ float m=smoothstep(.45,.6,fbm(vP*2.5)); vec3 c=mix(vec3(.62,.6,.57),vec3(.32,.31,.3),m); float cr=fbm(vP*18.); c*=.8+.4*cr;
+        float d=smoothstep(-.05,.3,dot(normalize(vN),normalize(sun)))*light; gl_FragColor=vec4(c*(.02+d*1.1),1.);
+        #include <colorspace_fragment>
+      }` }));
+  m.userData.U = U; return m;
+}
+function sun(R = 6) {
+  const U = { t: { value: 0 } };
+  const m = new THREE.Mesh(new THREE.SphereGeometry(R, 96, 64), new THREE.ShaderMaterial({ uniforms: U,
+    vertexShader: `varying vec3 vP; varying vec3 vN; varying vec3 vW; void main(){ vP=normalize(position); vN=normalize((modelMatrix*vec4(normal,0.)).xyz); vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
+    fragmentShader: `uniform float t; varying vec3 vP; varying vec3 vN; varying vec3 vW; ${NOISE}
+      void main(){ float g=fbm(vP*9.+vec3(t*.15)); float s=fbm(vP*3.-vec3(t*.05)); vec3 vd=normalize(cameraPosition-vW); float mu=max(dot(vN,vd),0.);
+        vec3 c=mix(vec3(1.,.42,.05),vec3(1.,.86,.5),g)*(1.4+.6*s)*(.55+.45*pow(mu,.5)); gl_FragColor=vec4(c*1.6,1.); }` }));
+  const g = new THREE.Group(); g.add(m); const c1 = sprite(0xffa040, R * 3.4, .85), c2 = sprite(0xffd090, R * 2.1, .8); g.add(c1, c2); g.userData = { U, c1, c2, core: m }; return g;
+}
+function jupiter(R = 3) {
+  const U = { t: { value: 0 }, sun: { value: V(1, .1, .3) } };
+  const m = new THREE.Mesh(new THREE.SphereGeometry(R, 128, 96), new THREE.ShaderMaterial({ uniforms: U,
+    vertexShader: `varying vec3 vP; varying vec3 vN; void main(){ vP=normalize(position); vN=normalize((modelMatrix*vec4(normal,0.)).xyz); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader: `uniform float t; uniform vec3 sun; varying vec3 vP; varying vec3 vN; ${NOISE}
+      void main(){ float y=vP.y+.06*fbm(vec3(vP.x*3.,vP.y*14.,vP.z*3.+t*.03))-.02*sin(atan(vP.z,vP.x)*6.+t*.1);
+        float b=sin(y*26.)*.5+.5; vec3 c=mix(vec3(.82,.68,.5),vec3(.97,.92,.82),b); c=mix(c,vec3(.6,.42,.3),smoothstep(.6,.9,sin(y*11.+1.)*.5+.5)*.6);
+        vec2 sp=vec2(atan(vP.z,vP.x)-.8,(vP.y+.35)*2.6); float rs=smoothstep(.3,.1,length(sp*vec2(1.,1.6))); c=mix(c,vec3(.78,.32,.18),rs);
+        float d=smoothstep(-.1,.3,dot(normalize(vN),normalize(sun))); gl_FragColor=vec4(c*(.02+d*.62),1.);
+        #include <colorspace_fragment>
+      }` }));
+  m.userData.U = U; return m;
+}
+function label(id, html, cls, x, y, a) { const e = $(id); e.className = "lab " + cls; e.innerHTML = html; e.style.left = x + "px"; e.style.top = y + "px"; e.style.opacity = a; e.style.transform = `translate(-50%,-50%) scale(${.9 + .1 * a})`; }
+function reset() { for (const i of ["L1", "L2", "L3"]) $(i).style.opacity = 0; $("clock").style.opacity = 0; $("temp").style.opacity = 0; ov.clearRect(0, 0, 1080, 1920); }
+function clock(t, a = 1, warn = false) { const g = G0 + t; const k = clamp((g - CV) / (CE - CV)); const s = Math.round(500 * (1 - k)); $("cv").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  $("cv").style.color = warn || s < 60 ? "#ff6060" : "#fff"; $("clock").style.opacity = a; return s; }
+function temp(v, a = 1) { $("tv").textContent = (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(Math.round(v)) + "°C"; $("temp").style.opacity = a; }
+const proj = (v) => { const p = v.clone().project(st.camera); return [(p.x + 1) / 2 * 1080, (1 - p.y) / 2 * 1920]; };
+function camLook(pos, tgt, fov = 40, roll = 0) { st.camera.position.set(...pos); st.camera.lookAt(...tgt); if (roll) st.camera.rotateZ(roll); st.camera.fov = fov; st.camera.updateProjectionMatrix(); }
+
+// ---------- SPACE scene (hook / earth1 / dark / end / plants / freeze) ----------
+function space(mode) {
+  const s = new THREE.Scene(); s.background = new THREE.Color(0x000002); stars(s);
+  const E = earth(1); s.add(E); const M = moon(); s.add(M); const S = sun(3.6); S.position.set(-7, 15, -13); s.add(S);
+  const SUNDIR = S.position.clone().normalize(); E.userData.U.sun.value.copy(SUNDIR); M.userData.U.sun.value.copy(SUNDIR);
+  // the "last light" shell: a huge translucent sphere expanding from the Sun's position
+  const shellM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { op: { value: 0 } },
+    vertexShader: `varying vec3 vN; varying vec3 vW; void main(){ vN=normalize((modelMatrix*vec4(normal,0.)).xyz); vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
+    fragmentShader: `uniform float op; varying vec3 vN; varying vec3 vW; void main(){ vec3 vd=normalize(cameraPosition-vW); float f=pow(1.-abs(dot(vN,vd)),3.); gl_FragColor=vec4(vec3(1.,.8,.45)*f*op,1.); }` });
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), shellM); shell.position.copy(S.position); s.add(shell);
+  const flash = sprite(0xfff0d0, 60, 0); flash.position.copy(S.position); s.add(flash);
+  return { scene: s, frame(t) {
+    reset(); const EU = E.userData.U; EU.t.value = t; E.rotation.y = .3 + t * .05; S.userData.U.t.value = t;
+    const mAng = 2.2 + t * .04; M.position.set(Math.cos(mAng) * 3.2, .35, Math.sin(mAng) * 3.2);
+    let look = { bloom: .9, bloomThreshold: .6, dof: false, vignette: .45 };
+    const sunOn = (on) => { S.visible = on > 0; S.userData.core.scale.setScalar(Math.max(on, .001)); S.userData.c1.material.opacity = .9 * on; S.userData.c2.material.opacity = .8 * on; };
+    if (mode === "hook") {
+      const vt = .9; const on = 1 - smooth(vt, vt + .12, t); sunOn(on); flash.material.opacity = .9 * smooth(vt - .05, vt, t) * (1 - smooth(vt, vt + .5, t));
+      camLook([lerp(.9, .7, t / DUR), lerp(-.7, -.5, t / DUR), lerp(3.6, 3.2, t / DUR)], [-1.1, 2.6, -2.2], 52);
+      shell.visible = false;
+      if (t > vt) clock(t, smooth(vt + .2, vt + .6, t));
+      const sp = proj(S.position.clone().add(V(0, -5.5, 0))); label("L1", "THE SUN", "gold", sp[0], sp[1], smooth(.1, .4, t) * (1 - smooth(vt - .1, vt, t))); label("L2", "GONE", "red", sp[0], sp[1], smooth(vt + .1, vt + .3, t));
+      look.flash = .35 * smooth(vt - .03, vt, t) * (1 - smooth(vt, vt + .25, t));
+    }
+    if (mode === "earth1") { sunOn(0); camLook([lerp(-1.6, -1.8, t / DUR), 1.9, lerp(3.6, 3.3, t / DUR)], [0, .1, 0], 40); clock(t); EU.light.value = 1;
+      label("L1", "STILL DAYTIME", "gold", 540, 1240, smooth(.3, .7, t)); }
+    if (mode === "dark") {   // the end of the light sweeps past Earth, then the Moon
+      sunOn(0); const k0 = DUR * .22; const kE = smooth(k0, k0 + .5, t), kM = smooth(k0 + .25, k0 + .75, t);
+      EU.light.value = 1 - kE; EU.city.value = kE; M.userData.U.light.value = 1 - kM; M.position.set(-1.2, 2.3, -1.5); camLook([2.2, .3, 5.4], [-.3, .9, 0], 42);
+      const s_ = clock(t, 1 - smooth(DUR * .55, DUR * .7, t), true);
+      label("L1", "SKY: BLACK", "red", 540, 1380, smooth(k0 + .3, k0 + .6, t)); label("L2", "MOON: DARK", "cyan", 540, 470, smooth(k0 + .8, k0 + 1.1, t));
+      const mp = proj(M.position.clone().add(V(0, .45, 0))); if (kM > .5) label("L3", "MOONLIGHT = REFLECTED SUNLIGHT", "cyan", 540, 1660, smooth(k0 + 1.4, k0 + 1.8, t));
+    }
+    if (mode === "plants") { sunOn(0); EU.light.value = 0; EU.city.value = 1; EU.viz.value = 1; EU.dead.value = smooth(.6, DUR - .4, t);
+      E.rotation.y = 1.3 + t * .08; camLook([1.9, 1.0, 2.6], [0, .05, 0], 40);
+      label("L1", "PHOTOSYNTHESIS: 0%", "green", 540, 470, smooth(.2, .6, t)); label("L2", "PLANTS DYING", "red", 540, 600, smooth(1.6, 2, t)); }
+    if (mode === "freeze1" || mode === "freeze2") { sunOn(0); EU.light.value = 0; EU.city.value = 0; EU.viz.value = 1; EU.dead.value = 1;
+      const k = smooth(.2, DUR - .3, t); EU.freeze.value = mode === "freeze1" ? lerp(0, .45, k) : lerp(.45, 1, k);
+      E.rotation.y = .6 + t * .1 + (mode === "freeze2" ? 1 : 0); camLook(mode === "freeze1" ? [.6, 3.3, 3.9] : [3.3, 1.0, 3.6], [0, -.1, 0], 40);
+      temp(mode === "freeze1" ? lerp(15, -18, k) : lerp(-18, -70, k)); label("L1", mode === "freeze1" ? "WEEK 1" : "YEAR 1", "ice", 540, 1330, smooth(.2, .5, t));
+      if (mode === "freeze2") label("L2", "OCEANS FREEZE OVER", "ice", 540, 1450, smooth(DUR * .5, DUR * .5 + .4, t)); }
+    if (mode === "end") { sunOn(0); EU.light.value = 0; EU.city.value = .6; EU.viz.value = .7; EU.freeze.value = .8; EU.dead.value = 1;
+      camLook([lerp(2.8, 3.8, t / DUR), .8, lerp(3.4, 4.6, t / DUR)], [0, 0, 0], 40); const s8 = Math.max(0, 480 - Math.floor(t)); $("cv").textContent = `${Math.floor(s8 / 60)}:${String(s8 % 60).padStart(2, "0")}`; $("cv").style.color = "#ff6060"; $("clock").style.opacity = smooth(.4, .8, t); }
+    if (mode !== "hook" && mode !== "earth1") { shell.visible = false; }
+    if (mode === "earth1") { shell.visible = false; }
+    st.camera.updateMatrixWorld(); return look;
+  } };
+}
+// ---------- LIGHT: the last light travelling from the empty Sun to Earth ----------
+function lightRun() {
+  const s = new THREE.Scene(); s.background = new THREE.Color(0x000002); stars(s, 3000);
+  const E = earth(1.4); E.position.set(0, -8.2, 0); s.add(E); E.userData.U.sun.value.set(0, 1, .25);
+  const ghost = new THREE.Mesh(new THREE.RingGeometry(1.9, 2, 96), new THREE.MeshBasicMaterial({ color: 0xa07040, transparent: true, opacity: .6, side: THREE.DoubleSide })); ghost.position.set(0, 8.5, 0); s.add(ghost);
+  const N = 1100; const pos = new Float32Array(N * 3), seed = []; reseed(9); for (let i = 0; i < N; i++) seed.push([rnd(), (rnd() - .5) * 2.6, (rnd() - .5) * 2.6]);
+  const pg = new THREE.BufferGeometry(); pg.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  const pts = new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xffd890, size: .2, map: GLOW, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); s.add(pts);
+  const tail = sprite(0xffc060, 2.4, .9); s.add(tail);
+  return { scene: s, frame(t) {
+    reset(); E.rotation.y = t * .1;
+    const tailY = lerp(8.5, -5.8, smooth(0, DUR * 1.3, t));
+    for (let i = 0; i < N; i++) { const [u, x, z] = seed[i]; let y = 8.5 - ((u * 15 + t * 6) % 15); if (y > tailY) y = 50; pos.set([x * (1 - (8.5 - y) / 40), y, z], i * 3); } pg.attributes.position.needsUpdate = true;
+    tail.position.set(0, tailY, 0);
+    camLook([4.5, 0, 21], [0, 0, 0], 52);
+    ov.save(); ov.strokeStyle = "rgba(255,255,255,.55)"; ov.lineWidth = 3; ov.setLineDash([14, 10]);
+    const a = proj(V(3.4, 8.5, 0)), b = proj(V(3.4, -8.2, 0)); ov.beginPath(); ov.moveTo(a[0], a[1]); ov.lineTo(b[0], b[1]); ov.stroke(); ov.setLineDash([]);
+    ov.translate(a[0] + 46, (a[1] + b[1]) / 2); ov.rotate(Math.PI / 2); ov.font = "800 38px Mono"; ov.fillStyle = "#fff"; ov.textAlign = "center"; ov.fillText("150 MILLION KM", 0, 0); ov.restore();
+    const ga = proj(V(0, 10.9, 0)), ea = proj(V(0, -10.2, 0));
+    label("L1", "WHERE THE SUN WAS", "red", 470, Math.max(400, ga[1]), smooth(.2, .6, t)); label("L2", "EARTH", "cyan", 470, Math.min(1640, ea[1]), smooth(.4, .8, t));
+    label("L3", "8 MIN 20 S<small>LIGHT STILL ON ITS WAY</small>", "gold", 400, 960, smooth(DUR * .35, DUR * .35 + .4, t));
+    return { bloom: 1.1, bloomThreshold: .4, dof: false, vignette: .45 };
+  } };
+}
+// ---------- GRAVITY: spacetime grid; the dent relaxes in a light-speed ripple; Earth still circles ----------
+function gravity() {
+  const s = new THREE.Scene(); s.background = new THREE.Color(0x000004); stars(s, 2500);
+  const N = 160, SZ = 40; const g = new THREE.PlaneGeometry(SZ, SZ, N, N); g.rotateX(-Math.PI / 2);
+  const U = { t: { value: 0 }, rip: { value: 0 } };
+  const mat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `uniform float t,rip; varying vec2 vUv; varying float vD; void main(){ vUv=uv; vec3 p=position; float r=length(p.xz);
+      float well=-6./(1.+r*r*.12); float inside=step(rip,r); p.y+=well*inside + (1.-inside)*sin((r-rip)*2.)*.25*exp(-(rip-r)*.6)*step(.01,rip); vD=r; gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.); }`,
+    fragmentShader: `varying vec2 vUv; varying float vD; void main(){ vec2 g=abs(fract(vUv*40.)-.5); float l=smoothstep(.47,.5,max(g.x,g.y)); gl_FragColor=vec4(vec3(.25,.6,1.)*l*(.9-vD/25.),1.); }` });
+  const grid = new THREE.Mesh(g, mat); s.add(grid);
+  const E = earth(.7); s.add(E); E.userData.U.light.value = 1; const orbit = new THREE.Mesh(new THREE.TorusGeometry(8, .03, 8, 200), new THREE.MeshBasicMaterial({ color: 0x7fe3ff, transparent: true, opacity: .45 })); orbit.rotation.x = Math.PI / 2; s.add(orbit);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1, .06, 8, 160), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: .9 })); ring.rotation.x = Math.PI / 2; s.add(ring);
+  return { scene: s, frame(t) {
+    reset(); clock(t); U.t.value = t; const rip = Math.max(0, (t - .4) * 2.4); U.rip.value = rip; ring.scale.setScalar(Math.max(rip, .01)); ring.position.y = -.0; ring.material.opacity = rip > 0 && rip < 8 ? .9 : 0;
+    const a = .4 + t * .35; const r = 8; E.position.set(Math.cos(a) * r, -6 / (1 + r * r * .12) + .7, Math.sin(a) * r); E.userData.U.sun.value.copy(E.position).negate().normalize(); E.rotation.y = t * .3;
+    camLook([0, 10, 16], [0, -1.5, 0], 46);
+    label("L1", "GRAVITY ALSO MOVES<small>AT THE SPEED OF LIGHT</small>", "gold", 540, 470, smooth(.3, .7, t));
+    const ep = proj(E.position.clone().add(V(0, 1.3, 0))); label("L2", "STILL ORBITING", "cyan", clamp(ep[0], 220, 860), ep[1], smooth(DUR * .4, DUR * .4 + .4, t));
+    return { bloom: 1.0, bloomThreshold: .3, dof: false, vignette: .5 };
+  } };
+}
+// ---------- JUPITER ----------
+function jup() {
+  const s = new THREE.Scene(); s.background = new THREE.Color(0x000002); stars(s); const J = jupiter(3); s.add(J);
+  for (const [r, o] of [[3.9, .25], [4.4, .15]]) { const ring = new THREE.Mesh(new THREE.RingGeometry(r, r + .25, 160), new THREE.MeshBasicMaterial({ color: 0xc8b090, transparent: true, opacity: o, side: THREE.DoubleSide })); ring.rotation.x = Math.PI / 2.1; s.add(ring); }
+  return { scene: s, frame(t) {
+    reset(); J.userData.U.t.value = t; J.rotation.y = t * .12; camLook([lerp(7.5, 6.5, t / DUR), 1.8, lerp(12.5, 11.2, t / DUR)], [0, 0, 0], 44);
+    label("L1", "JUPITER", "gold", 540, 430, smooth(.2, .6, t)); label("L2", "STILL SHINING<small>FOR OVER AN HOUR</small>", "gold", 540, 1500, smooth(.8, 1.2, t));
+    return { bloom: .5, bloomThreshold: .85, dof: false, vignette: .45 };
+  } };
+}
+// ---------- ORBIT: Earth leaves on a tangent ----------
+function orbitScene() {
+  const s = new THREE.Scene(); s.background = new THREE.Color(0x000002); stars(s, 3000);
+  const R = 6; const orb = new THREE.Mesh(new THREE.TorusGeometry(R, .025, 8, 240), new THREE.MeshBasicMaterial({ color: 0x7fe3ff, transparent: true, opacity: .35 })); orb.rotation.x = Math.PI / 2; s.add(orb);
+  const ghost = new THREE.Mesh(new THREE.RingGeometry(.9, 1, 64), new THREE.MeshBasicMaterial({ color: 0x806040, transparent: true, opacity: .6, side: THREE.DoubleSide })); ghost.rotation.x = -Math.PI / 2; s.add(ghost);
+  const E = earth(.45); s.add(E); E.userData.U.light.value = 0; E.userData.U.city.value = 1; E.userData.U.viz.value = .8;
+  const trailN = 120; const tp = new Float32Array(trailN * 3); const tg = new THREE.BufferGeometry(); tg.setAttribute("position", new THREE.BufferAttribute(tp, 3));
+  const trail = new THREE.Line(tg, new THREE.LineBasicMaterial({ color: 0xffd27a, transparent: true, opacity: .9 })); s.add(trail);
+  const a0 = -.6, aBreak = .25; const posAt = (u) => { const a = a0 + u * .9; if (a < aBreak) return V(Math.cos(a) * R, 0, -Math.sin(a) * R);
+      const p0 = V(Math.cos(aBreak) * R, 0, -Math.sin(aBreak) * R), tan = V(-Math.sin(aBreak), 0, -Math.cos(aBreak)); return p0.addScaledVector(tan, (a - aBreak) * R); };
+  return { scene: s, frame(t) {
+    reset(); const u = t / DUR * 2.2; const p = posAt(u); E.position.copy(p); E.rotation.y = t * .4;
+    for (let i = 0; i < trailN; i++) { const q = posAt(Math.max(0, u - (trailN - i) * .012)); tp.set([q.x, q.y, q.z], i * 3); } tg.attributes.position.needsUpdate = true;
+    camLook([lerp(4, 9, smooth(0, DUR, t)), 13, lerp(4, 0, smooth(0, DUR, t))], [lerp(3, 7, smooth(0, DUR, t)), 0, lerp(-1, -5, smooth(0, DUR, t))], 46);
+    const ep = proj(p.clone().add(V(0, .9, 0)));
+    label("L1", "30 KM PER SECOND", "gold", 540, 470, smooth(DUR * .3, DUR * .3 + .4, t)); label("L2", "A ROGUE PLANET", "red", 540, 1450, smooth(DUR * .65, DUR * .65 + .4, t));
+    return { bloom: .9, bloomThreshold: .4, dof: false, vignette: .45 };
+  } };
+}
+// ---------- SECTION: ice / water / seafloor / heat ----------
+function section() {
+  const s = new THREE.Scene(); s.background = new THREE.Color(0x01040a);
+  s.add(new THREE.AmbientLight(0x6080a0, .6)); const kl = new THREE.DirectionalLight(0xffffff, 1.4); kl.position.set(3, 6, 8); s.add(kl);
+  const W = 7, D = 3;
+  const box = (h, y, col, op = 1, emi = 0x000000) => { const m = new THREE.Mesh(new THREE.BoxGeometry(W, h, D), new THREE.MeshStandardMaterial({ color: col, roughness: .5, transparent: op < 1, opacity: op, emissive: emi })); m.position.y = y; s.add(m); return m; };
+  const ice = box(.9, 3.35, 0xdff3ff, 1, 0x223040); const water = box(5, .4, 0x0a3a7a, .55, 0x02102a); const floor = box(1.6, -2.9, 0x3a2a22); const mag = box(1.4, -4.4, 0x4a1006, 1, 0x8a2008);
+  const crack = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W, .9, D)), new THREE.LineBasicMaterial({ color: 0xffffff })); crack.position.y = 3.35; s.add(crack);
+  const N = 260; const hp = new Float32Array(N * 3); reseed(5); const hs = []; for (let i = 0; i < N; i++) hs.push([(rnd() - .5) * W * .9, rnd(), (rnd() - .5) * D * .8, .5 + rnd()]);
+  const hg = new THREE.BufferGeometry(); hg.setAttribute("position", new THREE.BufferAttribute(hp, 3));
+  const heat = new THREE.Points(hg, new THREE.PointsMaterial({ color: 0xff7a30, size: .14, map: GLOW, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); s.add(heat);
+  const bub = sprite(0xff6a20, 9, .5); bub.position.set(0, -4.6, 1.6); s.add(bub);
+  return { scene: s, frame(t) {
+    reset(); for (let i = 0; i < N; i++) { const [x, u, z, sp] = hs[i]; const y = -3.6 + ((u * 6.5 + t * .9 * sp) % 6.5); hp.set([x + Math.sin(t + i) * .1, y, z], i * 3); } hg.attributes.position.needsUpdate = true;
+    camLook([lerp(7.5, 6.6, t / DUR), 2.6, lerp(16.5, 15.2, t / DUR)], [0, .1, 0], 46);
+    const L = (txt, cls, p, t0) => { const q = proj(p); label(txt[0], txt[1], cls, q[0], q[1], smooth(t0, t0 + .35, t)); };
+    L(["L1", "ICE · A BLANKET"], "ice", V(0, 4.3, 0), .3); L(["L2", "LIQUID WATER"], "cyan", V(0, .6, D / 2), DUR * .3); L(["L3", "HEAT FROM INSIDE EARTH"], "gold", V(0, -4.6, D / 2 + .4), DUR * .55);
+    return { bloom: .9, bloomThreshold: .45, dof: false, vignette: .5 };
+  } };
+}
+// ---------- VENT: black smoker with tube worms ----------
+function vent() {
+  const s = new THREE.Scene(); s.background = new THREE.Color(0x00040a); s.fog = new THREE.FogExp2(0x00060e, .09);
+  s.add(new THREE.AmbientLight(0x203050, .7)); const base = new THREE.PointLight(0xff7a30, 30, 12, 1.6); base.position.set(0, .2, 1); s.add(base);
+  const rim = new THREE.DirectionalLight(0x60b0ff, 2.4); rim.position.set(-4, 5, -3); s.add(rim);
+  const floorG = new THREE.PlaneGeometry(40, 40, 120, 120); floorG.rotateX(-Math.PI / 2); const fp = floorG.attributes.position;
+  for (let i = 0; i < fp.count; i++) { const x = fp.getX(i), z = fp.getZ(i); fp.setY(i, Math.sin(x * .7) * .25 + Math.cos(z * .9) * .2 + Math.sin(x * 2.3 + z * 1.7) * .08); } floorG.computeVertexNormals();
+  s.add(new THREE.Mesh(floorG, new THREE.MeshStandardMaterial({ color: 0x2a2622, roughness: .95 })));
+  const prof = []; for (let i = 0; i <= 30; i++) { const y = i / 30 * 4.2; prof.push(new THREE.Vector2(.85 - .55 * (i / 30) + .12 * Math.sin(i * 1.7) + .06 * Math.sin(i * 4.1), y)); }
+  const chim = new THREE.Mesh(new THREE.LatheGeometry(prof, 40), new THREE.MeshStandardMaterial({ color: 0x1b1714, roughness: .9 })); s.add(chim);
+  const chim2 = chim.clone(); chim2.scale.set(.6, .55, .6); chim2.position.set(-2.2, 0, -1.4); s.add(chim2);
+  const glowB = sprite(0xff6a20, 3.4, .8); glowB.position.set(0, .3, .4); s.add(glowB); const glowT = sprite(0xff9a40, 1.2, .7); glowT.position.set(0, 4.2, 0); s.add(glowT);
+  const NS = 700; const sp = new Float32Array(NS * 3); reseed(13); const ss = []; for (let i = 0; i < NS; i++) ss.push([rnd(), rnd() * 6.28, rnd()]);
+  const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.BufferAttribute(sp, 3));
+  const smoke = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0x3a3a40, size: .9, map: GLOW, transparent: true, opacity: .55, depthWrite: false })); s.add(smoke);
+  const NW = 70; const wormG = new THREE.CylinderGeometry(.035, .045, 1, 8); wormG.translate(0, .5, 0); const worms = new THREE.InstancedMesh(wormG, new THREE.MeshStandardMaterial({ color: 0xeee6da, roughness: .6 }), NW); s.add(worms);
+  const tipG = new THREE.SphereGeometry(.09, 10, 8); const tips = new THREE.InstancedMesh(tipG, new THREE.MeshStandardMaterial({ color: 0xd8102a, roughness: .4, emissive: 0x500008 }), NW); s.add(tips);
+  const W = []; for (let i = 0; i < NW; i++) { const a = rnd() * 6.28, r = 1.1 + rnd() * 1.8; W.push([Math.cos(a) * r, Math.sin(a) * r, .8 + rnd() * 1.3, rnd() * 6]); }
+  const snowN = 600; const snp = new Float32Array(snowN * 3); const sn = []; for (let i = 0; i < snowN; i++) sn.push([(rnd() - .5) * 16, rnd(), (rnd() - .5) * 12]);
+  const sng = new THREE.BufferGeometry(); sng.setAttribute("position", new THREE.BufferAttribute(snp, 3)); s.add(new THREE.Points(sng, new THREE.PointsMaterial({ color: 0xbfe0ff, size: .05, transparent: true, opacity: .6 })));
+  const bio = []; for (let i = 0; i < 30; i++) { const b = sprite(i % 3 ? 0x40e0ff : 0x9060ff, .25, .8); s.add(b); bio.push([b, rnd() * 6, (rnd() - .5) * 8, 1 + rnd() * 4, (rnd() - .5) * 6]); }
+  const M4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  return { scene: s, frame(t) {
+    reset();
+    for (let i = 0; i < NS; i++) { const [u, a, k] = ss[i]; const life = (u + t * .18) % 1; const y = 4.1 + life * 7; const r = .15 + life * 1.6 + Math.sin(t * .7 + a) * .2;
+      sp.set([Math.cos(a + life * 3) * r * (.6 + k), y, Math.sin(a + life * 3) * r * (.6 + k)], i * 3); } sg.attributes.position.needsUpdate = true;
+    for (let i = 0; i < NW; i++) { const [x, z, h, ph] = W[i]; e.set(Math.sin(t * 1.2 + ph) * .12, 0, Math.cos(t * 1.1 + ph) * .12); q.setFromEuler(e);
+      M4.compose(V(x, 0, z), q, V(1, h, 1)); worms.setMatrixAt(i, M4); const tip = V(0, h, 0).applyQuaternion(q).add(V(x, 0, z)); M4.compose(tip, q, V(1, 1, 1)); tips.setMatrixAt(i, M4); }
+    worms.instanceMatrix.needsUpdate = true; tips.instanceMatrix.needsUpdate = true;
+    for (let i = 0; i < snowN; i++) { const [x, u, z] = sn[i]; snp.set([x, 8 - ((u * 8 + t * .25) % 8), z], i * 3); } sng.attributes.position.needsUpdate = true;
+    bio.forEach(([b, ph, x, y, z]) => { b.position.set(x + Math.sin(t * .5 + ph) * .6, y + Math.sin(t * .7 + ph) * .3, z); b.material.opacity = .5 + .4 * Math.sin(t * 3 + ph); });
+    glowB.material.opacity = .7 + .15 * Math.sin(t * 7); base.intensity = 28 + 4 * Math.sin(t * 9);
+    camLook([lerp(5.8, 4.8, t / DUR), lerp(2.0, 1.6, t / DUR), lerp(8.6, 7.4, t / DUR)], [0, 2.6, 0], 50);
+    label("L1", "HYDROTHERMAL VENT<small>DEEP OCEAN FLOOR · 400°C WATER</small>", "gold", 540, 450, smooth(.3, .7, t)); label("L2", "LIFE WITHOUT SUNLIGHT", "green", 540, 1460, smooth(DUR * .45, DUR * .45 + .4, t));
+    return { bloom: .9, bloomThreshold: .5, focus: 6, aperture: .002, maxblur: .006, vignette: .55 };
+  } };
+}
+const S = { hook: () => space("hook"), earth1: () => space("earth1"), light: () => lightRun(), gravity: () => gravity(), dark: () => space("dark"), jupiter: () => jup(),
+  orbit: () => orbitScene(), plants: () => space("plants"), freeze1: () => space("freeze1"), freeze2: () => space("freeze2"), section: () => section(), vent: () => vent(), end: () => space("end") }[SEG]();
+window.renderAt = t => { ov.clearRect(0, 0, 1080, 1920); const look = S.frame(t); st.render(S.scene, t, look); };
+window.DURATION = DUR;
+await document.fonts.ready; window.renderAt(0); window.READY = true;
+</script></body></html>
