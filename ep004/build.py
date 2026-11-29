@@ -1,9 +1,10 @@
 # EP004 assembly: VO timeline -> shot plan -> render 3D segments + footage -> music/SFX -> captions -> final.
 # usage: python3 build.py plan|render|final
 import sys, json, subprocess, os, numpy as np, soundfile as sf
-D = "/home/user/ep004"; SS = "/home/user/sim-studio"; SR = 48000; FPS = 30
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from studio_config import ep, sh, render, use_clipper
+D = ep("ep004"); SR = 48000; FPS = 30
 step = sys.argv[1]
-sh = lambda c: subprocess.run(c, shell=True, check=True)
 
 if step == "plan":
     # stitch VO lines with natural gaps; trim silence; slightly speed nothing (keep human pacing)
@@ -35,7 +36,7 @@ if step == "render":
         if only and str(k) not in only: continue
         if kind == "3d":
             extra = f"&cf={(st(11) + .25 - a) / d:.3f}" if arg == "flood" else ""
-            sh(f'cd {SS} && node render.js "sims/ep004.html?seg={arg}&dur={d}{extra}" {out} {FPS} > /dev/null')
+            render(f"sims/ep004.html?seg={arg}&dur={d}{extra}", out, FPS)
         elif kind == "beetle":
             ss = 0 if arg == 0 else 0
             sp = 5.04 / d if d > 5.04 else 1   # slow-mo stretch if needed
@@ -87,7 +88,7 @@ if step == "final":
     mix = m / max(np.abs(m).max(), 1e-6) * .55 * (1 - .55 * env) + vo * 1.0; mix = np.tanh(mix * 1.1); mix *= .95 / np.abs(mix).max()
     sf.write(f"{D}/mix.wav", mix, SR)
     # ---- captions (word timings from VO) + minute chips
-    sys.path.insert(0, "/home/user/clipper"); import clipper
+    use_clipper(); import clipper
     words = json.load(open(f"{D}/words.json"))
     c = {"start": 0, "end": T}
     clipper.write_ass(words, c, f"{D}/cap.ass", "")
@@ -97,5 +98,6 @@ if step == "final":
     ass = ass.replace("[Events]", "[Events]").replace("Style: Cap,", "Style: Chip,Inter Black,58,&H0066D2FF,&H0066D2FF,&H00000000,&HAA000000,1,0,0,0,100,100,2,0,3,14,0,8,60,60,170,1\nStyle: Cap,", 1)
     ass += "".join(f"Dialogue: 1,{fmt(a)},{fmt(b)},Chip,,0,0,0,,{{\\fad(150,150)}}{s}\n" for a, b, s in chips)
     open(f"{D}/cap.ass", "w").write(ass)
-    sh(f"ffmpeg -v error -y -i {D}/video_raw.mp4 -i {D}/mix.wav -vf \"ass={D}/cap.ass\" -c:v libx264 -preset slow -crf 18 -maxrate 14M -bufsize 28M -pix_fmt yuv420p -c:a aac -b:a 192k -shortest -movflags +faststart {D}/EP004_caffeine.mp4")
+    # cwd=D so the ass filter gets a bare filename (a "C:" drive colon breaks ffmpeg filter parsing)
+    sh(f"ffmpeg -v error -y -i video_raw.mp4 -i mix.wav -vf \"ass=cap.ass\" -c:v libx264 -preset slow -crf 18 -maxrate 14M -bufsize 28M -pix_fmt yuv420p -c:a aac -b:a 192k -shortest -movflags +faststart EP004_caffeine.mp4", cwd=D)
     print("FINAL", T)

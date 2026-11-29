@@ -1,7 +1,8 @@
 # EP006 deep-sea rules horror: plan (VO stitch) -> render page -> sound design -> captions -> final
-import sys, json, subprocess, numpy as np, soundfile as sf
-D = "/home/user/ep006"; SS = "/home/user/sim-studio"; SR = 48000
-sh = lambda c: subprocess.run(c, shell=True, check=True); step = sys.argv[1]
+import os, sys, json, numpy as np, soundfile as sf
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from studio_config import ep, out_path, sh, render, use_clipper, SIM_STUDIO
+D = ep("ep006"); SS = SIM_STUDIO.as_posix(); SR = 48000; step = sys.argv[1]
 def load(p):
     a, sr = sf.read(p); a = a if a.ndim == 1 else a.mean(1); a = np.interp(np.arange(int(len(a) * SR / sr)) * sr / SR, np.arange(len(a)), a)
     nz = np.where(np.abs(a) > .015)[0]; return a[max(nz[0] - 480, 0):nz[-1] + 1200]
@@ -19,7 +20,7 @@ if step == "plan":
 P = json.load(open(f"{D}/plan.json")); L, T, CH = P["lines"], P["T"], P["chief"]
 st = lambda i: 0 if i == 0 else L[i][0]; nd = lambda i: T if i >= 13 else L[i + 1][0]
 if step == "render":
-    sh(f'cd {SS} && node render.js "sims/ep006.html" {D}/video_raw.mp4 30 > /dev/null')
+    render("sims/ep006.html", f"{D}/video_raw.mp4", 30)
 if step == "final":
     N = int(T * SR); tt = np.arange(N) / SR; rng = np.random.default_rng(9); m = np.zeros(N)
     def put(sig, at, g=1.):
@@ -50,9 +51,10 @@ if step == "final":
     vo, _ = sf.read(f"{D}/vo.wav"); vo = np.pad(vo, (0, max(0, N - len(vo))))[:N]
     env = np.convolve(np.abs(vo), np.ones(4800) / 4800, "same"); env = np.clip(env / (env.max() * .25), 0, 1); env = np.convolve(env, np.ones(9600) / 9600, "same")
     mix = m / np.abs(m).max() * .6 * (1 - .5 * env) + vo; mix = np.tanh(mix * 1.1); mix *= .95 / np.abs(mix).max(); sf.write(f"{D}/mix.wav", mix, SR)
-    sys.path.insert(0, "/home/user/clipper"); import clipper
+    use_clipper(); import clipper
     words = json.load(open(f"{D}/words.json")); words = [w for w in words if not (st(13) <= w["s"])]   # choice screen has its own text
     clipper.write_ass(words, {"start": 0, "end": T}, f"{D}/cap.ass", "")
     ass = "\n".join(l for l in open(f"{D}/cap.ass").read().split("\n") if ",Hook," not in l) + "\n"; open(f"{D}/cap.ass", "w").write(ass)
-    sh(f"ffmpeg -v error -y -i {D}/video_raw.mp4 -i {D}/mix.wav -vf \"ass={D}/cap.ass\" -c:v libx264 -preset slow -crf 20 -maxrate 9M -bufsize 18M -pix_fmt yuv420p -af loudnorm=I=-14:TP=-1.5 -c:a aac -b:a 192k -shortest -movflags +faststart /home/user/clip-pipeline/EP006_deep_sea_rules.mp4")
+    # cwd=D so the ass filter gets a bare filename (a "C:" drive colon breaks ffmpeg filter parsing)
+    sh(f"ffmpeg -v error -y -i video_raw.mp4 -i mix.wav -vf \"ass=cap.ass\" -c:v libx264 -preset slow -crf 20 -maxrate 9M -bufsize 18M -pix_fmt yuv420p -af loudnorm=I=-14:TP=-1.5 -c:a aac -b:a 192k -shortest -movflags +faststart {out_path('EP006_deep_sea_rules.mp4')}", cwd=D)
     print("FINAL", T)

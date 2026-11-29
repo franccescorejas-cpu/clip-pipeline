@@ -1,6 +1,7 @@
 # EP007 score: warm sun drone -> vanish hit -> ticking countdown with rising tension -> blackout boom -> cold ice textures -> warm "life" swell at the vent -> ticks return.
-import json, numpy as np, soundfile as sf
-SR = 48000; P = json.load(open("/home/user/ep007/plan.json")); L, T = P["lines"], P["T"]; st = lambda i: 0 if i == 0 else L[i][0]
+import os, sys, json, numpy as np, soundfile as sf
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); from studio_config import ep
+D = ep("ep007"); SR = 48000; P = json.load(open(f"{D}/plan.json")); L, T = P["lines"], P["T"]; st = lambda i: 0 if i == 0 else L[i][0]
 CV = .9; CE = st(4) + (st(5) - st(4)) * .22
 N = int(T * SR); tt = np.arange(N) / SR; out = np.zeros(N); rng = np.random.default_rng(7)
 def put(sig, at, g=1.):
@@ -46,4 +47,4 @@ for i, at in enumerate(np.arange(st(11), st(13), .38)):
 # 7. ticks return at the end (loop back to the hook)
 pad([110, 130.8, 164.8], st(13), T, .3, .9, .5, .4)
 for i, at in enumerate(np.arange(st(13) + .2, T - .2, .5)): put(tick(2400 if i % 2 else 1800, .7), at)
-out = np.tanh(out * 1.3); out *= .9 / np.abs(out).max(); sf.write("/home/user/ep007/music.wav", out, SR); print("music", round(T, 2), "CE", round(CE, 2))
+out = np.tanh(out * 1.3); out *= .9 / np.abs(out).max(); sf.write(f"{D}/music.wav", out, SR); print("music", round(T, 2), "CE", round(CE, 2))
