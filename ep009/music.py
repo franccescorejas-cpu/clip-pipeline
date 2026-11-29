@@ -24,12 +24,11 @@ S.play("bd", 36, .02, 2.5, .9, rel=1.8, verb=.5)                                
 S.play("trem", [62, 65, 69], st(3), st(5) - st(3), .38, att=.6, rel=.3)                              # sensitisation tension
 pn = word("pain", st(4)); S.put(riser(1.4), pn - 1.4, .4, .3); S.play("bd", 36, pn, 2.2, 1.3, rel=1.6, verb=.6); S.play("horn", [26, 33], pn, 1.4, .8, att=.02, rel=.8)
 sl, jm = word("slips", st(5)), word("jams", st(5))
-S.put(whoosh(1.2), sl - .2, .7, .3)
 S.play("bd", 36, jm, 1.8, 1.0, rel=1.2, verb=.5); S.play("glock", [86, 93], jm + .02, .6, .5, rel=1.4, verb=.6); S.play("harp", [62, 69, 74, 81], jm + .05, .6, .4, rel=1.2, verb=.6)
 # resolve: warm F major strings from the jam onward, harp shimmer at "difference", calm ending
 S.play("vc", [41, 48], jm, T - jm, .6, att=1.2, rel=1.2); S.play("vla", [57, 60], jm + .4, T - jm - .4, .4, att=1.4, rel=1.2); S.play("vln", [65, 69, 72], st(6) + .5, T - st(6) - .5, .32, att=1.8, rel=1.5)
 df = word("difference", st(6))
 for k in range(8): S.play("harp", [65 + [0, 4, 7, 12, 16, 19, 24, 28][k]], df + k * .07, .6, .35, rel=1, verb=.6)
 S.play("pno", [53, 60, 65], word("down", st(8)), 1.5, .45, rel=1.8, verb=.5)
-for b in range(1, 9): S.put(whoosh(.5), st(b) - .25, .35, .2)                                       # soft scene-change air
+# no whooshes on cuts: the music carries transitions (chord changes, harp, piano). Hits only at story beats.
 out = S.render(2.4); out = np.tanh(out * 1.3); out *= .9 / np.abs(out).max(); sf.write(f"{D}/music.wav", out, SR); print("music", round(T, 2))

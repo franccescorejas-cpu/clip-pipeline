@@ -60,6 +60,7 @@ Claude builds the videos. The user posts them and does account actions. Be terse
 - GTAO pass: sprites, points, additive and transparent objects are hidden from it in `bioStage`. Keep that.
 - `*.wav` is gitignored: use `git add -f` for episode `vo.wav`/`music.wav` that must travel to the PC.
 - `ffmpeg ass=` filter on Windows: run with cwd=the work dir (a `C:` drive path breaks it).
+- Sound design: NO whoosh on every cut or beat (user dislikes it). Let the music carry transitions (chord changes, harp, soft piano). Allowed: one riser into the single biggest beat, a hit or glock on a key story moment. Never the same effect twice in a row. Mix: music under voice, no repeated SFX pattern.
 - Words for pgrep: use PIDs, not `\|` patterns.
 
 ## Git
