@@ -1,0 +1,15 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:#000}#stage{position:absolute;inset:0}</style></head><body><div id="stage"></div>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+// Test page: a bright scene with a few pixels forced to NaN. ?scrub=0 removes the scrub passes to compare.
+import * as THREE from "three"; import { bioStage, lights } from "/engine/bio.js";
+const Q = new URLSearchParams(location.search); const st = bioStage(document.getElementById("stage"));
+if (Q.get("scrub") === "0") st.composer.passes.filter(p => p.material && p.material.fragmentShader && p.material.fragmentShader.includes("greaterThanEqual")).forEach(p => st.composer.removePass(p));
+const s = new THREE.Scene(); s.background = new THREE.Color(0x203050); lights(s);
+const ball = new THREE.Mesh(new THREE.SphereGeometry(2, 64, 32), new THREE.MeshStandardMaterial({ color: 0xff8040, emissive: 0x402010 })); s.add(ball);
+const nan = new THREE.Mesh(new THREE.PlaneGeometry(.08, .08), new THREE.ShaderMaterial({ uniforms: { k: { value: -1 } },
+  fragmentShader: `uniform float k; void main(){ float n=sqrt(k)+log(k); gl_FragColor=vec4(n,n,n,1.); }` })); nan.position.set(.5, .5, 2.5); s.add(nan);
+st.camera.position.set(0, 0, 9); st.camera.lookAt(0, 0, 0);
+window.renderAt = t => st.render(s, t, { bloom: 1.1, bloomThreshold: .4, focus: 9, aperture: .002, maxblur: .008 });
+window.DURATION = 1; window.renderAt(0); window.READY = true;
+</script></body></html>

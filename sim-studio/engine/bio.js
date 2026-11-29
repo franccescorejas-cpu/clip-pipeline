@@ -29,7 +29,7 @@ export function pharmaMat(color, { rim = 1.05, rough = .32, clear = .9, emissive
     emissive: emissiveCol ?? color, emissiveIntensity: emissive });
   m.userData.rim = { value: rim };
   m.onBeforeCompile = sh => { sh.uniforms.rimK = m.userData.rim; sh.fragmentShader = "uniform float rimK;\n" + sh.fragmentShader.replace("#include <opaque_fragment>",
-    "float fr=pow(1.-abs(dot(normalize(vNormal),normalize(vViewPosition))),2.4); outgoingLight+=diffuseColor.rgb*fr*rimK;\n#include <opaque_fragment>"); };
+    "float fr=pow(max(1.-abs(dot(normalize(vNormal),normalize(vViewPosition))),0.),2.4); outgoingLight+=diffuseColor.rgb*fr*rimK;\n#include <opaque_fragment>"); };
   return m;
 }
 // --- real protein surface (from assets/pdb/*_surf.json) ; returns group with per-chain meshes
@@ -73,7 +73,7 @@ export function cell(radius, color = 0x2ec4ff, { nucleus = 0xff3d9a, op = 1 } = 
     vertexShader: `uniform float t; varying vec3 vN; varying vec3 vV; varying vec3 vP; float h(vec3 p){return fract(sin(dot(p,vec3(12.9,78.2,37.7)))*43758.5);}
       void main(){ vP=position; vec3 p=position*(1.+.035*sin(position.x*2.1+t)+.03*sin(position.y*2.7-t*.8)); vec4 mv=modelViewMatrix*vec4(p,1.); vV=-mv.xyz; vN=normalMatrix*normal; gl_Position=projectionMatrix*mv; }`,
     fragmentShader: `uniform vec3 col; uniform float op,tear; varying vec3 vN; varying vec3 vV; varying vec3 vP;
-      void main(){ float fr=pow(1.-abs(dot(normalize(vN),normalize(vV))),2.2); float lip=.75+.25*sin(vP.x*9.)*sin(vP.y*9.)*sin(vP.z*9.);
+      void main(){ float fr=pow(max(1.-abs(dot(normalize(vN),normalize(vV))),0.),2.2); float lip=.75+.25*sin(vP.x*9.)*sin(vP.y*9.)*sin(vP.z*9.);
         float hole=tear>0.?smoothstep(.8-tear*.6,.82-tear*.6,normalize(vP).x):0.; gl_FragColor=vec4(col*(.04+fr*.8)*lip*op*(1.-hole),1.); }` }));
   g.add(mem);
   const nuc = new THREE.Mesh(new THREE.IcosahedronGeometry(radius * .34, 4), pharmaMat(nucleus, { rim: 1.2, emissive: .15 })); nuc.position.set(radius * .15, radius * .1, 0); g.add(nuc);
@@ -88,7 +88,7 @@ export function nerve(points, { r = .35, col = 0xffd27a, myelin = 0x3a6cff } = {
   const axon = new THREE.Mesh(new THREE.TubeGeometry(curve, 400, r * .45, 20), new THREE.ShaderMaterial({ uniforms: axonU,
     vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ vUv=uv; vec4 mv=modelViewMatrix*vec4(position,1.); vV=-mv.xyz; vN=normalMatrix*normal; gl_Position=projectionMatrix*mv; }`,
     fragmentShader: `uniform float t,heat; uniform float pulses[8]; uniform vec3 col; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
-      void main(){ float fr=pow(1.-abs(dot(normalize(vN),normalize(vV))),1.5); float p=0.; for(int i=0;i<8;i++){ if(pulses[i]>=0.) p+=exp(-pow((vUv.x-pulses[i])*60.,2.)); }
+      void main(){ float fr=pow(max(1.-abs(dot(normalize(vN),normalize(vV))),0.),1.5); float p=0.; for(int i=0;i<8;i++){ if(pulses[i]>=0.) p+=exp(-((vUv.x-pulses[i])*60.)*((vUv.x-pulses[i])*60.)); }
         vec3 base=mix(vec3(.25,.12,.35),vec3(.9,.2,.25),heat)*(.35+fr); gl_FragColor=vec4(base+col*p*3.,1.); }` }));
   g.add(axon);
   const segs = Math.floor(L / (r * 4.2)); const myM = pharmaMat(myelin, { rim: .7, rough: .3, clear: .6 }); myM.transparent = true; myM.opacity = .8;

@@ -63,7 +63,7 @@ export function cutawayEarth(R) {
   const atmo = new THREE.Mesh(new THREE.SphereGeometry(R * 1.04, 96, 64), new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide,
     vertexShader: `varying vec3 vN;void main(){vN=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying vec3 vN;void main(){float i=pow(.72-dot(vN,vec3(0,0,1)),3.);gl_FragColor=vec4(.35,.6,1.,1.)*clamp(i,0.,1.);}` }));
+    fragmentShader: `varying vec3 vN;void main(){float i=pow(max(.72-dot(vN,vec3(0,0,1)),0.),3.);gl_FragColor=vec4(.35,.6,1.,1.)*clamp(i,0.,1.);}` }));
   g.add(atmo);
   g.userData.faceMat = faceMat;
   return g;

@@ -48,7 +48,15 @@ export function createStage(container) {
   const camera = new THREE.PerspectiveCamera(40, W / H, .01, 2000);
   const composer = new EffectComposer(renderer);
   const renderPass = new RenderPass(new THREE.Scene(), camera); composer.addPass(renderPass);
-  const bokeh = new BokehPass(renderPass.scene, camera, { focus: 4, aperture: .0015, maxblur: .006 }); composer.addPass(bokeh);
+  // Scrub NaN/Inf before blur passes. On D3D11 (ANGLE) a NaN from a shader (e.g. pow of a negative base) turns
+  // into a solid black rectangle once bloom/bokeh blur it through their mip levels. max() returns the
+  // non-NaN operand on D3D hardware, so clamp maps NaN to 0 and caps Inf.
+  const Scrub = () => new ShaderPass({ uniforms: { tDiffuse: { value: null } },
+    vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c=texture2D(tDiffuse,vUv);
+      bvec4 ok=greaterThanEqual(c,vec4(-1e9)); c=vec4(ok.x?c.x:0.,ok.y?c.y:0.,ok.z?c.z:0.,ok.w?c.w:1.); gl_FragColor=clamp(c,0.,64.); }` });
+  composer.addPass(Scrub());
+  const bokeh = new BokehPass(renderPass.scene, camera, { focus: 4, aperture: .0015, maxblur: .006 }); composer.addPass(bokeh); composer.addPass(Scrub());
   const bloom = new UnrealBloomPass(new THREE.Vector2(W, H), .6, .5, .85); composer.addPass(bloom);
   const out = new OutputPass(); composer.addPass(out);
   const grade = new ShaderPass(GradeShader); composer.addPass(grade);
