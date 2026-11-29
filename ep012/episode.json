@@ -1,0 +1,7 @@
+{"out": "EP012_never_sleep", "mode": "segments",
+ "shots": [[0, "hook"], [1, "day1"], [2, "micro"], [3, "halluc"], [4, "wash"], [5, "misfire"], [6, "timeline"], [7, "fray"], [8, "recover"], [9, "end"]],
+ "cuewords": {"hook": {"never": "never", "slept": "slept"}, "day1": {"tired": "tired"}, "micro": {"seconds": "seconds", "notice": "notice"},
+   "halluc": {"things": "things", "shadows": "shadows", "faces": "faces"}, "wash": {"washes": "washes", "flushes": "flushes", "waste": "waste"},
+   "misfire": {"stays": "stays", "mis": "misfiring"}, "timeline": {"teen": "teenager", "eleven": "eleven"}, "fray": {"focus": "focus", "sentence": "sentence"},
+   "recover": {"slept": "slept", "recovered": "recovered"}, "end": {"cleaning": "cleaning", "wait": "wait"}},
+ "gap": [0.45, 0.45, 0.5, 0.5, 0.5, 0.45, 0.4, 0.45, 0.5, 0], "tail": 1.2, "seeds": [7, 11], "captions": ["yellow", "clean"]}
