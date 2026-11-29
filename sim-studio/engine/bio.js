@@ -11,6 +11,11 @@ export const V = (x, y, z) => new THREE.Vector3(x, y, z);
 export function bioStage(el, { ao = true } = {}) {
   const st = createStage(el); st.renderer.toneMapping = THREE.AgXToneMapping; st.renderer.toneMappingExposure = .95;
   if (ao) { st.gtao = new GTAOPass(new THREE.Scene(), st.camera, 1080, 1920); st.gtao.updateGtaoMaterial({ radius: 4, distanceExponent: 1.4, thickness: 2.5, scale: 1.2 }); st.composer.insertPass(st.gtao, 1); }
+  if (st.gtao) {   // the AO depth/normal pass must ignore glows (sprites, points, additive shells) or they cast rectangular shadows
+    const orig = st.gtao.render.bind(st.gtao);
+    st.gtao.render = (...args) => { const hid = []; st.gtao.scene.traverse(o => { if (o.visible && (o.isSprite || o.isPoints || (o.material && (o.material.blending === THREE.AdditiveBlending || o.material.transparent)))) { o.visible = false; hid.push(o); } });
+      orig(...args); hid.forEach(o => o.visible = true); };
+  }
   const base = st.render.bind(st);
   st.render = (scene, t, look = {}) => { if (st.gtao) { st.gtao.scene = scene; st.gtao.enabled = look.ao !== false; } base(scene, t, look); };
   return st;
