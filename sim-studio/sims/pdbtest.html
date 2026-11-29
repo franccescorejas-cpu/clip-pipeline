@@ -1,0 +1,44 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:#000}#stage{position:absolute;inset:0}</style></head><body><div id="stage"></div>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
+import { createStage, glowTexture } from "/engine/core.js";
+const Q = new URLSearchParams(location.search); const ID = Q.get("pdb") || "6HUP"; const MODE = Q.get("mode") || "receptor";
+const st = createStage(document.getElementById("stage")); st.renderer.toneMapping = THREE.AgXToneMapping;
+const s = new THREE.Scene(); s.background = new THREE.Color(0x020814); s.fog = new THREE.FogExp2(0x041228, .004);
+const gtao = new GTAOPass(s, st.camera, 1080, 1920); gtao.updateGtaoMaterial({ radius: 6, distanceExponent: 1.5, thickness: 3, scale: 1.4 }); st.composer.insertPass(gtao, 1);
+s.add(new THREE.HemisphereLight(0x9fd8ff, 0x180818, 1.4)); const key = new THREE.DirectionalLight(0xffffff, 3.2); key.position.set(60, 90, 80); s.add(key);
+const rim = new THREE.DirectionalLight(0x40c0ff, 4); rim.position.set(-80, 20, -90); s.add(rim); const rim2 = new THREE.DirectionalLight(0xff60c0, 2.2); rim2.position.set(90, -30, -60); s.add(rim2);
+const data = await (await fetch(`/assets/pdb/${ID}.json`)).json();
+const PAL = [0x2ec4ff, 0xff3d9a, 0x7cff6b, 0xffb020, 0xb06bff, 0x00e5c0, 0xff6b3d];
+const R = { C: 1.7, N: 1.55, O: 1.52, S: 1.8, P: 1.8 };
+const geo = new THREE.IcosahedronGeometry(1, 2);
+const mat = new THREE.MeshPhysicalMaterial({ roughness: .38, metalness: 0, clearcoat: .7, clearcoatRoughness: .25, sheen: .6, sheenRoughness: .4, sheenColor: new THREE.Color(0xffffff) });
+const prot = data.atoms.filter(a => !a[6]), lig = data.atoms.filter(a => a[6]);
+const im = new THREE.InstancedMesh(geo, mat, prot.length); const M = new THREE.Matrix4(), c = new THREE.Color();
+prot.forEach((a, i) => { const r = (R[a[3]] || 1.7) * 1.05; M.makeScale(r, r, r).setPosition(a[0], a[1], a[2]); im.setMatrixAt(i, M);
+  c.set(PAL[data.chains.indexOf(a[4]) % PAL.length]); const k = a[3] === "C" ? 1 : a[3] === "O" ? .82 : a[3] === "N" ? .9 : 1.1; c.multiplyScalar(k); im.setColorAt(i, c); });
+const g = new THREE.Group(); g.add(im);
+if (lig.length) { const lm = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0xffd060, emissive: 0xffa020, emissiveIntensity: 1.6, roughness: .3 }), lig.length);
+  lig.forEach((a, i) => { M.makeScale(1.5, 1.5, 1.5).setPosition(a[0], a[1], a[2]); lm.setMatrixAt(i, M); }); g.add(lm);
+  const GL = glowTexture(); for (const res of [...new Set(lig.map(a => a[5] + a[4]))]) { const pts = lig.filter(a => a[5] + a[4] === res); const ctr = pts.reduce((p, a) => p.add(new THREE.Vector3(a[0], a[1], a[2])), new THREE.Vector3()).divideScalar(pts.length);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: GL, color: 0xffb030, transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false })); sp.position.copy(ctr); sp.scale.setScalar(16); g.add(sp); } }
+if (Q.get("surf")) { g.clear(); const S = await (await fetch(`/assets/pdb/${ID}_surf.json`)).json(); let k = 0;
+  for (const ch in S) { const m = S[ch]; const bg = new THREE.BufferGeometry(); bg.setAttribute("position", new THREE.Float32BufferAttribute(m.v, 3)); bg.setAttribute("normal", new THREE.Float32BufferAttribute(m.n, 3)); bg.setIndex(m.f);
+    const mm = new THREE.MeshPhysicalMaterial({ color: PAL[k++ % PAL.length], roughness: .32, clearcoat: .9, clearcoatRoughness: .2, sheen: 1, sheenRoughness: .35, sheenColor: new THREE.Color(0xffffff), iridescence: .25 });
+    mm.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace("#include <opaque_fragment>", "float fr=pow(1.-abs(dot(normalize(vNormal),normalize(vViewPosition))),2.5); outgoingLight+=diffuseColor.rgb*fr*1.6;\n#include <opaque_fragment>"); };
+    g.add(new THREE.Mesh(bg, mm)); }
+  if (lig.length) { const lm = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0xffd060, emissive: 0xffa020, emissiveIntensity: 2.2, roughness: .3 }), lig.length);
+    lig.forEach((a, i) => { M.makeScale(1.4, 1.4, 1.4).setPosition(a[0], a[1], a[2]); lm.setMatrixAt(i, M); }); g.add(lm); } }
+s.add(g);
+// lipid membrane slab (heads) for receptors
+if (MODE === "receptor") { const heads = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.2, 1), new THREE.MeshPhysicalMaterial({ color: 0x3a5cff, roughness: .45, clearcoat: .5, sheen: .5 }), 5200); let i = 0;
+  for (const y of [-22, 22]) for (let gx = -40; gx < 40; gx++) for (let gz = -32; gz < 33; gz++) { if (i >= 5200) break; const x = gx * 4.6 + (gz % 2) * 2.3, z = gz * 4.0; if (Math.hypot(x, z) < 38) continue;
+    M.makeTranslation(x, y + Math.sin(x * .05) * 1.5, z); heads.setMatrixAt(i++, M); } heads.count = i; heads.rotation.x = 0; g.add(heads); }
+const GLW = glowTexture(); const N = 600; const pg = new THREE.BufferGeometry(); const pp = []; for (let i = 0; i < N; i++) pp.push((Math.random() - .5) * 400, (Math.random() - .5) * 400, (Math.random() - .5) * 400);
+pg.setAttribute("position", new THREE.Float32BufferAttribute(pp, 3)); s.add(new THREE.Points(pg, new THREE.PointsMaterial({ color: 0x7fd8ff, size: 1.4, map: GLW, transparent: true, opacity: .5, depthWrite: false, blending: THREE.AdditiveBlending })));
+window.renderAt = t => { g.rotation.y = t * .25; const d = MODE === "receptor" ? 210 : 120; st.camera.position.set(Math.sin(.6) * d, 55, Math.cos(.6) * d); st.camera.lookAt(0, 0, 0); st.camera.fov = 40; st.camera.updateProjectionMatrix();
+  st.render(s, t, { bloom: .55, bloomThreshold: .75, focus: d, aperture: .00012, maxblur: .006, vignette: .45, grain: .02 }); };
+window.DURATION = 2; await document.fonts.ready; window.renderAt(0); window.READY = true;
+</script></body></html>
