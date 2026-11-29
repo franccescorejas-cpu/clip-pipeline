@@ -1,0 +1,120 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>EP010 Pacemaker</title>
+<style>
+@font-face{font-family:Bricolage;src:url(/node_modules/@fontsource/bricolage-grotesque/files/bricolage-grotesque-latin-800-normal.woff2) format("woff2");font-weight:800}
+@font-face{font-family:Mono;src:url(/node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-800-normal.woff2) format("woff2");font-weight:800}
+@font-face{font-family:Mono;src:url(/node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-600-normal.woff2) format("woff2");font-weight:600}
+html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:#4a1c2c}
+#stage{position:absolute;inset:0}
+.lab{position:absolute;font:800 46px Bricolage,sans-serif;color:#fff;white-space:nowrap;transform:translate(-50%,-50%);letter-spacing:.02em;padding:8px 22px;border-radius:14px;opacity:0}
+.lab small{display:block;font:600 22px Mono,monospace;letter-spacing:.2em;text-align:center;opacity:.85}
+.gold{color:#ffd27a;border:3px solid rgba(255,190,80,.85);background:rgba(60,35,0,.45);text-shadow:0 0 18px rgba(255,180,60,.9);box-shadow:0 0 30px rgba(255,170,40,.35)}
+.mag{color:#ffd0ec;border:3px solid rgba(255,80,170,.85);background:rgba(60,0,35,.45);text-shadow:0 0 18px rgba(255,80,170,.9);box-shadow:0 0 30px rgba(255,60,160,.35)}
+.cyan{color:#dff8ff;border:3px solid rgba(127,227,255,.85);background:rgba(0,40,60,.45);text-shadow:0 0 18px rgba(127,227,255,.9);box-shadow:0 0 30px rgba(127,227,255,.3)}
+.red{color:#ffd0d0;border:3px solid rgba(255,90,90,.9);background:rgba(70,0,0,.5);text-shadow:0 0 18px rgba(255,80,80,.9);box-shadow:0 0 30px rgba(255,60,60,.35)}
+#zoom{position:absolute;left:64px;top:96px;font:600 24px Mono,monospace;letter-spacing:.16em;color:rgba(200,235,255,.85);text-shadow:0 0 10px rgba(0,0,0,.8)}
+#zoom b{font:800 30px Mono,monospace;color:#fff;letter-spacing:.04em}
+canvas#ov{position:absolute;inset:0}
+#logo{position:absolute;left:34px;top:64px;width:5px;height:120px;background:#fff3d6;border-radius:3px;box-shadow:0 0 12px rgba(255,230,160,.6)}
+#logo b{position:absolute;left:16px;top:-2px;font:800 21px Mono,monospace;letter-spacing:.3em;color:#fff3d6;writing-mode:vertical-rl;white-space:nowrap;text-shadow:0 0 10px rgba(0,0,0,.5)}
+#count{position:absolute;left:0;width:1080px;top:230px;text-align:center;font:800 150px Bricolage,sans-serif;color:#fff3d6;text-shadow:0 0 40px rgba(255,200,120,.7);opacity:0}
+#count small{display:block;font:800 40px Bricolage,sans-serif;letter-spacing:.25em;color:#ffd27a;margin-top:-6px}
+</style></head><body>
+<div id="stage"></div><canvas id="ov" width="1080" height="1920"></canvas>
+<div id="zoom" style="display:none"></div><div id="logo"><b>INSIDE SCIENCE</b></div><div id="count"></div>
+<div class="lab" id="L1"></div><div class="lab" id="L2"></div><div class="lab" id="L3"></div>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { ease, easeOut, lerp } from "/engine/core.js";
+import { bioStage, cues, pharmaMat, dust, lights, GLOW, V, smooth, clamp } from "/engine/bio.js";
+import { heart, pinkBody, leadTube, device, ecg, beatAt, BEAT } from "/engine/med.js";
+const Q = new URLSearchParams(location.search); const SEG = Q.get("seg"); const DUR = +Q.get("dur");
+const st = bioStage(document.getElementById("stage"), { ao: false }); const ov = document.getElementById("ov").getContext("2d"); const $ = id => document.getElementById(id);
+function label(id, html, cls, x, y, a) { const e = $(id); e.className = "lab " + cls; e.innerHTML = html; e.style.left = x + "px"; e.style.top = y + "px"; e.style.opacity = a; e.style.transform = `translate(-50%,-50%) scale(${.9 + .1 * a})`; }
+function reset() { for (const i of ["L1", "L2", "L3"]) $(i).style.opacity = 0; $("count").style.opacity = 0; ov.clearRect(0, 0, 1080, 1920); }
+function cam(pos, tgt, fov = 40) { st.camera.position.copy(pos); st.camera.lookAt(tgt); st.camera.fov = fov; st.camera.updateProjectionMatrix(); st.camera.updateMatrixWorld(); }
+const proj = v => { const p = v.clone().project(st.camera); return [(p.x + 1) / 2 * 1080, (1 - p.y) / 2 * 1920]; };
+const sprite = (col, s, op = 1) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false })); m.scale.setScalar(s); return m; };
+// label with a dotted pointer line to a 3D point (the "tag" look: yellow caps + thin dotted line + dashed ring)
+function tag(id, text, cls, lx, ly, target, a = 1) { if (a <= 0) return; label(id, text, cls, lx, ly, a); const [tx, ty] = proj(target); const g = ov; g.save(); g.globalAlpha = a; g.strokeStyle = "#ffe08a"; g.lineWidth = 3; g.shadowColor = "#ffb020"; g.shadowBlur = 8;
+  g.setLineDash([2, 9]); g.lineCap = "round"; g.beginPath(); g.moveTo(lx, ly + (ty > ly ? 46 : -46)); g.lineTo(tx, ty); g.stroke(); g.setLineDash([7, 6]); g.beginPath(); g.arc(tx, ty, 26, 0, 6.283); g.stroke(); g.restore(); }
+function base() { const s = new THREE.Scene(); s.background = new THREE.Color(0x4a1c2c); s.fog = new THREE.FogExp2(0x4a1c2c, .09); lights(s, { rimA: 0xffb0c0, rimB: 0xffd080, k: 2.6 }); s.children[0].color.set(0xffd8e0); s.children[0].groundColor.set(0x3a0f1c);
+  dust(s, { n: 400, spread: 10, col: 0xffc0d0, size: .03, op: .5 }); return s; }
+const LOOK = (focus, extra = {}) => ({ bloom: .65, bloomThreshold: .72, focus, aperture: .0011, maxblur: .004, vignette: .55, ao: false, ...extra });
+const P = .85, SPF = P / BEAT;                 // resting heart: 70 bpm
+const steady = (t0, t1, spf = SPF) => { const b = []; for (let t = t0; t < t1; t += spf * BEAT) b.push({ t, k: "n", spf }); return b; };
+const fmt = n => n.toLocaleString("en-US");
+const HP = V(.03, 1.2, .06), HSC = .15;       // heart placement inside the body
+const bodyLead = () => new THREE.CatmullRomCurve3([V(.17, 1.37, .07), V(.13, 1.435, .07), V(.06, 1.43, .065), V(0, 1.39, .06), V(-.015, 1.32, .063), V(-.015, 1.23, .066), V(-.003, 1.197, .075), V(.0045, 1.146, .075)]);
+const localLead = () => new THREE.CatmullRomCurve3([V(-.3, 1.0, .02), V(-.3, .55, .03), V(-.3, .2, .05), V(-.22, -.02, .1), V(-.17, -.36, .1)]);
+function inBody(s, { lead = 0, dev = 1, hs = 1 } = {}) { const B = pinkBody(s, { op: .6 }); const H = heart(); H.g.scale.setScalar(HSC * hs); H.g.position.copy(HP); s.add(H.g); const D = device(); D.g.scale.setScalar(.06); D.g.position.set(.17, 1.37, .07); D.g.rotation.z = .5; D.g.visible = dev > 0; s.add(D.g);
+  const L = leadTube(bodyLead(), .0024); L.set(lead); s.add(L.g); return { B, H, D, L }; }
+function macroHeart(s, { scale = 1.7, lead = false } = {}) { const H = heart(); H.g.scale.setScalar(scale); H.g.position.set(0, -.12 * scale, 0); s.add(H.g); let L = null; if (lead) { L = leadTube(localLead(), .012); L.g.scale.setScalar(1); H.body.add(L.g); L.set(1); } return { H, L, look: V(0, .1 * scale - .12 * scale, 0) }; }
+const S = {};
+// ---- 0 hook: counter over a glass body, spark at "spark", push in to the heart
+S.hook = async () => { const s = base(); const { H } = inBody(s, { lead: 0, dev: 0, hs: 1 }); const C = cues({ spark: DUR * .55 }); const beats = steady(0, 30); const sparkS = sprite(0xffe9a0, .3, 0); s.add(sparkS);
+  return { scene: s, frame(t) { reset(); const u = ease(clamp(t / DUR)); const b = beatAt(beats, t); H.update(b ? b.f : null, "normal"); H.g.scale.setScalar(HSC * (1 + .05 * Math.sin(t * 7.4)));
+    const n = Math.round(100000 * easeOut(smooth(.1, 3.3, t))); const e = $("count"); e.innerHTML = fmt(n) + "<small>BEATS A DAY</small>"; e.style.opacity = smooth(.05, .3, t) * (1 - smooth(C.spark - .1, C.spark + .5, t));
+    const sp = H.world(H.P.sa); sparkS.position.copy(sp); sparkS.material.opacity = bump2(t, C.spark, .7); sparkS.scale.setScalar(.1 + .5 * smooth(C.spark, C.spark + .5, t));
+    cam(V(lerp(.05, .0, u), lerp(1.3, 1.26, u), lerp(2.6, .9, ease(smooth(.3, 1, t / DUR)))), V(.03 * u, lerp(1.28, 1.22, u), .06), 40);
+    return LOOK(st.camera.position.distanceTo(HP)); } }; };
+const bump2 = (t, t0, d) => t < t0 ? 0 : Math.max(0, 1 - (t - t0) / d);
+// ---- 1 sinus node: the spark starts the beat
+S.sinus = async () => { const s = base(); const { H, look } = macroHeart(s); const C = cues({ fire: DUR * .6 });
+  return { scene: s, frame(t) { reset(); H.g.rotation.y = -.35 + .05 * t; const f = t >= C.fire ? (t - C.fire) / 1.8 : null; H.update(f, "normal"); if (f === null) H.flash(H.P.sa, .12 + .04 * Math.sin(t * 6), .5 + .3 * Math.sin(t * 6));
+    const sa = H.world(H.P.sa); cam(V(lerp(-.6, -.9, t / DUR), lerp(.5, .9, t / DUR), lerp(5.4, 3.9, ease(t / DUR))), V(lerp(look.x, sa.x, .5 * t / DUR), lerp(look.y, sa.y, .5 * t / DUR), 0), 40);
+    tag("L1", "SINUS NODE", "gold", 360, 430, sa, smooth(.5, .9, t)); return LOOK(st.camera.position.distanceTo(sa)); } }; };
+// ---- 2 conduction: slow-motion beat, then one normal beat on "heartbeat"
+S.conduct = async () => { const s = base(); const { H, look } = macroHeart(s); const C = cues({ beat: DUR * .75 }); const spf = 4.5; const beats = [{ t: .3, k: "n", spf }, { t: C.beat, k: "n", spf: SPF }, { t: C.beat + P, k: "n", spf: SPF }];
+  return { scene: s, frame(t) { reset(); H.g.rotation.y = -.3 + .06 * Math.sin(t * .5); const b = beatAt(beats, t); const f = b ? b.f : null; H.update(f, "normal");
+    const ra = H.world(V(-.3, .2, .02)), av = H.world(H.P.av), lv = H.world(V(.17, -.3, 0)); cam(V(lerp(-.4, .3, t / DUR), lerp(.3, -.1, t / DUR), 5.2), look, 40);
+    const fs = f ?? 0; if (t < C.beat - .2) { tag("L1", "ATRIA", "gold", 300, 430, ra, smooth(.05, .3, fs) * (1 - smooth(.28, .34, fs))); tag("L2", "AV NODE", "gold", 740, 520, av, smooth(.28, .34, fs) * (1 - smooth(.5, .56, fs))); tag("L3", "VENTRICLES", "gold", 780, 1180, lv, smooth(.56, .64, fs)); }
+    else label("L1", "1 HEARTBEAT", "gold", 540, 430, smooth(C.beat, C.beat + .3, t));
+    ecg(ov, beats, t, { win: 7, y: 1590 }); return LOOK(5.2); } }; };
+// ---- 3 fail: signal gets slow, then blocked at the AV node; heart rate drops
+S.fail = async () => { const s = base(); const { H, look } = macroHeart(s); const C = cues({ blocked: DUR * .4, slows: DUR * .62, dizzy: DUR * .8 }); const beats = [{ t: .3, k: "n", spf: 1.0 }, { t: 2.2, k: "n", spf: 1.3 }, { t: C.blocked, k: "b", spf: 1.3 }, { t: C.blocked + 2.2, k: "b", spf: 1.3 }, { t: C.blocked + 4.4, k: "b", spf: 1.3 }];
+  return { scene: s, frame(t) { reset(); H.g.rotation.y = -.3 + .05 * t; const b = beatAt(beats, t); H.update(b ? b.f : null, b ? b.mode : "normal"); const av = H.world(H.P.av);
+    cam(V(.1, .1, lerp(5.6, 4.6, t / DUR)), look, 40); const bpm = Math.round(lerp(72, 38, smooth(C.slows, C.slows + 2.2, t)));
+    label("L2", `<small>HEART RATE</small>${bpm} BPM`, bpm < 60 ? "red" : "gold", 540, 1760, smooth(.2, .5, t)); if (t >= C.blocked - .2) tag("L1", "SIGNAL BLOCKED", "red", 780, 480, av, smooth(C.blocked, C.blocked + .3, t));
+    if (t >= C.dizzy) label("L3", "DIZZY · FAINTING", "red", 540, 1180, smooth(C.dizzy, C.dizzy + .3, t) * 0); ecg(ov, beats, t, { win: 6, y: 1590, col: bpm < 60 ? "#ff9a9a" : "#9fffd0" }); return LOOK(5); } }; };
+// ---- 4 device: a pacemaker appears under the collarbone
+S.device = async () => { const s = base(); const { H, D } = inBody(s, { dev: 1 }); const beats = steady(0, 30);
+  return { scene: s, frame(t) { reset(); const b = beatAt(beats, t); H.update(b ? b.f : null, "normal"); const pop = smooth(.15, .6, t); D.g.scale.setScalar(.06 * (pop * (1 + .25 * Math.sin(pop * Math.PI)))); D.g.rotation.y = .5 * Math.sin(t * 1.2); D.shell.material.opacity = 1; D.open(0);
+    const w = D.g.position.clone(); cam(V(lerp(.45, .3, t / DUR), 1.4, lerp(1.5, 1.1, t / DUR)), V(.08, 1.3, .06), 40); tag("L1", "PACEMAKER", "gold", 540, 520, w, smooth(.45, .8, t)); return LOOK(st.camera.position.distanceTo(w)); } }; };
+// ---- 5 inside: cutaway of the pulse generator
+S.inside = async () => { const s = base(); const D = device(); D.g.scale.setScalar(1.7); s.add(D.g); const C = cues({ battery: DUR * .25, computer: DUR * .45 });
+  return { scene: s, frame(t) { reset(); D.g.rotation.set(.3, -.5 + .28 * t, .1); D.open(smooth(.2, 1.2, t)); cam(V(0, .1, 5.2), V(0, 0, 0), 40);
+    const bp = D.battery.getWorldPosition(V(0, 0, 0)), cp = D.board.getWorldPosition(V(0, 0, 0)); D.g.updateMatrixWorld(true);
+    tag("L1", "BATTERY", "gold", 340, 520, D.battery.getWorldPosition(V(0, 0, 0)), smooth(C.battery, C.battery + .3, t)); tag("L2", "COMPUTER", "gold", 760, 1180, D.board.getWorldPosition(V(0, 0, 0)), smooth(C.computer, C.computer + .3, t)); return LOOK(5.2); } }; };
+// ---- 6 leads: the wire runs from the device, along a vein, into the heart (live X-ray)
+S.leads = async () => { const s = base(); const { H, D, L } = inBody(s, { dev: 1 }); const C = cues({ xray: DUR * .6 }); const beats = steady(0, 30); D.g.scale.setScalar(.06); D.g.rotation.z = .5; const tipGlow = sprite(0xffe9a0, .06, .9); s.add(tipGlow);
+  return { scene: s, frame(t) { reset(); const b = beatAt(beats, t); H.update(b ? b.f : null, "normal"); const g = easeOut(smooth(.5, DUR - .6, t)); L.set(g); L.glow.material.opacity = .9; tipGlow.position.copy(L.tip.position); tipGlow.material.opacity = .6 + .3 * Math.sin(t * 9);
+    cam(V(lerp(.45, .12, g), lerp(1.45, 1.28, g), lerp(1.5, 1.05, g)), V(.04, lerp(1.35, 1.25, g), .06), 40); const mid = bodyLead().getPoint(.42);
+    tag("L1", "LEAD", "gold", 760, 520, mid, smooth(.8, 1.1, t) * (1 - smooth(C.xray - .1, C.xray, t))); label("L2", "LIVE X-RAY", "cyan", 540, 1700, smooth(C.xray, C.xray + .3, t)); return LOOK(st.camera.position.distanceTo(mid)); } }; };
+// ---- 7 anchor: the tip screws into the heart wall
+S.anchor = async () => { const s = base(); const { H, L, look } = macroHeart(s, { scale: 2.0, lead: true }); const C = cues({ anchored: DUR * .35 }); const beats = steady(0, 30);
+  return { scene: s, frame(t) { reset(); H.g.rotation.y = -.25 + .05 * t; const b = beatAt(beats, t); H.update(b ? b.f : null, "normal"); L.set(1, smooth(C.anchored - .5, C.anchored + .6, t)); L.glow.material.opacity = .5 * smooth(C.anchored, C.anchored + .4, t);
+    const tp = L.tip.getWorldPosition(V(0, 0, 0)); H.g.updateMatrixWorld(true); cam(V(lerp(.2, .4, t / DUR), -.35, lerp(4.3, 3.3, ease(t / DUR))), V(tp.x * .6, tp.y * .7, 0), 40);
+    tag("L1", "TIP ANCHORED", "gold", 340, 470, tp, smooth(C.anchored, C.anchored + .3, t)); return LOOK(st.camera.position.distanceTo(tp)); } }; };
+// ---- 8 listen: the device senses every natural beat and stays quiet
+S.listen = async () => { const s = base(); const { H, L, look } = macroHeart(s, { scale: 1.7, lead: true }); const C = cues({ rhythm: DUR * .5 }); const beats = steady(.3, 30); const tipS = sprite(0x7dffb0, .3, 0); s.add(tipS);
+  return { scene: s, frame(t) { reset(); H.g.rotation.y = -.3 + .06 * Math.sin(t * .6); const b = beatAt(beats, t); H.update(b ? b.f : null, "normal"); const tp = L.tip.getWorldPosition(V(0, 0, 0));
+    const sensed = b && b.f > .5 && b.f < .75 ? 1 - (b.f - .5) / .25 : 0; tipS.position.copy(tp); tipS.material.opacity = sensed; cam(V(.2, .05, 5.1), look, 40);
+    tag("L1", "SENSING EVERY BEAT", "cyan", 540, 440, tp, smooth(.3, .6, t) * (1 - smooth(C.rhythm - .1, C.rhythm + .1, t))); label("L2", "NO PULSE NEEDED", "cyan", 540, 1700, smooth(C.rhythm, C.rhythm + .3, t));
+    ecg(ov, beats, t, { win: 3.4, y: 1590 }); return LOOK(5.1); } }; };
+// ---- 9 pace: a beat goes missing, the device fires a pulse, the heart squeezes on time
+S.pace = async () => { const s = base(); const { H, L, look } = macroHeart(s, { scale: 1.7, lead: true }); const C = cues({ miss: DUR * .22, pulse: DUR * .5, time: DUR * .75 }); const beats = []; for (let t = .1; t < C.miss - .3; t += P) beats.push({ t, k: "n", spf: SPF });
+  const tp0 = C.pulse + .35; for (let k = 0; k < 4; k++) beats.push({ t: tp0 + k * P, k: "p", spf: SPF }); const bolt = sprite(0xbfeaff, .26, 0); s.add(bolt); const tipS = sprite(0xffe9a0, .4, 0); s.add(tipS); const lc = localLead();
+  return { scene: s, frame(t) { reset(); H.g.rotation.y = -.3 + .05 * Math.sin(t * .6); const b = beatAt(beats, t); H.update(b ? b.f : null, b ? b.mode : "normal"); H.g.updateMatrixWorld(true);
+    const u = clamp((t - C.pulse) / .35); const bp = H.body.localToWorld(lc.getPoint(u).clone()); bolt.position.copy(bp); bolt.material.opacity = t >= C.pulse && t < C.pulse + .4 ? 1 : 0; const tp = L.tip.getWorldPosition(V(0, 0, 0)); tipS.position.copy(tp); tipS.material.opacity = bump2(t, tp0, .5);
+    cam(V(.2, .05, 5.1), look, 40); tag("L1", "BEAT MISSING", "red", 540, 440, tp, smooth(C.miss, C.miss + .3, t) * (1 - smooth(C.pulse - .1, C.pulse + .1, t))); tag("L2", "PULSE SENT", "gold", 540, 440, tp, smooth(C.pulse, C.pulse + .3, t));
+    if (t >= C.time) label("L3", "RIGHT ON TIME", "cyan", 540, 1700, smooth(C.time, C.time + .3, t)); ecg(ov, beats, t, { win: 3.4, y: 1590 }); return LOOK(5.1); } }; };
+// ---- 10 end: battery life, loop back to the spark
+S.end = async () => { const s = base(); const { H, D, L } = inBody(s, { lead: 1, dev: 1 }); const C = cues({ spark: DUR * .62 }); const beats = steady(0, 30); const sparkS = sprite(0xffe9a0, .3, 0); s.add(sparkS);
+  return { scene: s, frame(t) { reset(); const b = beatAt(beats, t); H.update(b ? b.f : null, "normal"); D.g.rotation.z = .5; const pull = ease(smooth(C.spark - .8, DUR, t));
+    cam(V(lerp(.4, .0, pull), lerp(1.4, 1.3, pull), lerp(1.4, 2.6, pull)), V(lerp(.12, .03, pull), lerp(1.3, 1.25, pull), .06), 40); const dw = D.g.position.clone(); tag("L1", "BATTERY: ~10 YEARS", "gold", 540, 520, dw, smooth(.2, .5, t) * (1 - smooth(C.spark - .3, C.spark, t)));
+    const sp = H.world(H.P.sa); sparkS.position.copy(sp); sparkS.material.opacity = bump2(t, C.spark, .8); sparkS.scale.setScalar(.1 + .5 * smooth(C.spark, C.spark + .6, t)); return LOOK(st.camera.position.distanceTo(HP)); } }; };
+const scene = await S[SEG](); window.renderAt = t => { ov.clearRect(0, 0, 1080, 1920); const look = scene.frame(t); st.render(scene.scene, t, look); };
+window.DURATION = DUR; await document.fonts.ready; window.renderAt(0); window.READY = true;
+</script></body></html>
