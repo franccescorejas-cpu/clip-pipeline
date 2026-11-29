@@ -1,4 +1,4 @@
-"""Automated QC for a finished video: black/frozen frames, loudness, flashes, and narration vs script.
+"""Automated QC for a finished video: black/frozen frames, loudness, flashes, dark-tile glitches, and narration vs script.
 usage: python qc.py <video.mp4> [lines.json]   (prints PASS/WARN lines; exit code 1 if anything fails)"""
 import sys, json, re, subprocess, difflib, os, tempfile
 import numpy as np
@@ -18,6 +18,12 @@ out = subprocess.run(["ffprobe", "-v", "error", "-f", "lavfi", f"movie={vid.repl
 y = np.array([float(v) for v in out.split() if v.replace(".", "", 1).isdigit()]); jumps = np.where(np.abs(np.diff(y)) > 40)[0] / 30.0 if len(y) else np.array([])
 worst = max([np.sum((jumps >= s) & (jumps < s + 1)) for s in np.arange(0, (len(y) / 30) + 1, .5)] or [0])
 report(worst <= 3, f"flash jumps per second (max) = {worst}")
+# 3b. tile dropouts: a block region much darker than BOTH neighbouring frames (GPU capture race -> dark rectangles)
+W, H, B = 120, 216, 12
+raw = subprocess.run(["ffmpeg", "-v", "error", "-i", vid, "-vf", f"scale={W}:{H}", "-pix_fmt", "gray", "-f", "rawvideo", "-"], capture_output=True).stdout
+fr = np.frombuffer(raw, np.uint8).reshape(-1, H, W).astype(np.float32); bk = fr.reshape(len(fr), H // B, B, W // B, B).mean((2, 4))
+dk = np.minimum(bk[:-2] - bk[1:-1], bk[2:] - bk[1:-1]); hit = [round((i + 1) / 30, 2) for i in range(len(dk)) if (dk[i] > 8).sum() >= 20]
+report(len(hit) <= 3, f"dark-tile glitch frames: {len(hit)}" + (f" at {hit[:10]}{' ...' if len(hit) > 10 else ''} s (check by eye; intentional flicker can trip this)" if hit else ""))
 # 4. narration vs script
 if lines:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from studio_config import use_clipper; use_clipper(); import clipper
