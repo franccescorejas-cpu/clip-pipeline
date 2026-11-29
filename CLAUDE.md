@@ -68,9 +68,11 @@ Commit with `git -c user.name="Claude" -c user.email="noreply@anthropic.com" com
 Do not open a PR unless the user asks.
 
 ## Status
-Finished: EP004 caffeine, EP005 alcohol, EP006 deep sea, EP007 sun vanished, EP008 tickle, EP009 painkiller (posted).
-Next: **EP010 "Anesthesia Doesn't Actually Put You to Sleep"** (propofol on GABA-A, PDB 6X3T, nerves going quiet, brain networks going dark).
-Backup: "What Happens in Your Brain When You Learn Something New".
+Finished: EP004 caffeine, EP005 alcohol, EP006 deep sea, EP007 sun vanished, EP008 tickle, EP009 painkiller (posted),
+EP010 anesthesia (cloud CPU render, no motion blur, `renders/EP010_anesthesia_{yellow,clean}.mp4`, post text in `ep010/POST.md`; optional GPU MB=4 re-render on the PC).
+Next: "What Happens in Your Brain When You Learn Something New".
+Cloud can now do the whole flow when the PC is unreachable: voice (Chatterbox CPU ~1 min/line), `build.py words` (Parakeet alignment), music (VSCO samples
+converted into ../samples), SwiftShader render with `CHROME_PATH=/opt/pw-browsers/chromium RENDER_GL=swiftshader` (~35 min for 35 s, 2 parallel jobs).
 After EP010: build reusable scene templates (~8 types: body glass-man, cells, protein docking, nerve fiber, brain particles, tissue layer, scale dive, labels)
 and a batch mode (3-5 videos per overnight PC render).
 Pending: user regenerates the YouTube API key and stores it as a network secret (host `www.googleapis.com`, header `X-Goog-Api-Key`) so the daily trend scan can run; A/B caption test (yellow vs clean) results come from the user's post stats.
