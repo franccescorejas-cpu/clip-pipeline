@@ -12,7 +12,7 @@ if step == "plan":
     vo = []; lines = []; t = .25
     for i in range(14):
         a, sr = sf.read(f"{D}/vo/l{i:02d}.wav"); a = a if a.ndim == 1 else a.mean(1)
-        a = np.interp(np.arange(int(len(a) * SR / sr)) * sr / SR, np.arange(len(a)), a)
+        a = np.interp(np.arange(int(len(a) * SR / sr)) * (sr / SR), np.arange(len(a)), a)
         nz = np.where(np.abs(a) > .015)[0]; a = a[max(nz[0] - 480, 0):nz[-1] + 1200]
         lines.append([round(t, 3), round(t + len(a) / SR, 3)]); vo.append((t, a)); t += len(a) / SR + GAP[i]
     T = t + .6; v = np.zeros(int(T * SR))

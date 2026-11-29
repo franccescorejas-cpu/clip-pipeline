@@ -18,7 +18,7 @@ LINES=[(0.1,"Okay, you double in size every single second. How long until you're
 N=int(36*SR); vo=np.zeros(N); cur=0
 for t,txt,sp in LINES:
     a,sr=k.create(txt,voice=V,speed=sp,lang="en-us")
-    a=np.interp(np.arange(int(len(a)*SR/sr))*sr/SR,np.arange(len(a)),a)
+    a=np.interp(np.arange(int(len(a)*SR/sr))*(sr/SR),np.arange(len(a)),a)
     nz=np.where(np.abs(a)>0.01)[0]; a=a[max(nz[0]-240,0):nz[-1]+960]
     s=max(int(t*SR),cur); e=min(s+len(a),N); vo[s:e]+=a[:e-s]; cur=e+int(.1*SR)
     print(f"{t:5.2f}: {s/SR:5.2f}-{e/SR:5.2f} {txt}")

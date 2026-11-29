@@ -4,7 +4,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from studio_config import ep, out_path, sh, render, use_clipper, SIM_STUDIO
 D = ep("ep006"); SS = SIM_STUDIO.as_posix(); SR = 48000; step = sys.argv[1]
 def load(p):
-    a, sr = sf.read(p); a = a if a.ndim == 1 else a.mean(1); a = np.interp(np.arange(int(len(a) * SR / sr)) * sr / SR, np.arange(len(a)), a)
+    a, sr = sf.read(p); a = a if a.ndim == 1 else a.mean(1); a = np.interp(np.arange(int(len(a) * SR / sr)) * (sr / SR), np.arange(len(a)), a)
     nz = np.where(np.abs(a) > .015)[0]; return a[max(nz[0] - 480, 0):nz[-1] + 1200]
 if step == "plan":
     GAP = [.5, .6, .5, .45, .55, .55, .9, 1.0, 2.6, .35, .7, .8, .9, 0]

@@ -5,7 +5,7 @@ from studio_config import ep, out_path, sh, render, use_clipper
 D = ep("ep008"); SR = 48000; FPS = 30; step = sys.argv[1]
 LINES = json.load(open(f"{HERE}/lines.json", encoding="utf-8"))
 def load(p):
-    a, sr = sf.read(p); a = a if a.ndim == 1 else a.mean(1); a = np.interp(np.arange(int(len(a) * SR / sr)) * sr / SR, np.arange(len(a)), a)
+    a, sr = sf.read(p); a = a if a.ndim == 1 else a.mean(1); a = np.interp(np.arange(int(len(a) * SR / sr)) * (sr / SR), np.arange(len(a)), a)
     nz = np.where(np.abs(a) > .015)[0]; return a[max(nz[0] - 5760, 0):nz[-1] + 1200]
 norm = lambda s: re.sub(r"[^a-z0-9 ]", " ", s.lower().replace("min-its", "minutes").replace("minnit", "minute").replace("min-it", "minute")).split()
 NUM = {"8": "eight", "20": "twenty", "30": "thirty", "18": "eighteen", "70": "seventy", "1": "one"}
@@ -17,7 +17,7 @@ if step == "pick":
         for sd in (7, 11):
             p = f"{D}/vo/l{i:02d}_s{sd}.wav"
             if not os.path.exists(p): continue
-            a = load(p); a16 = np.interp(np.arange(int(len(a) * 16000 / SR)) * SR / 16000, np.arange(len(a)), a).astype(np.float32)
+            a = load(p); a16 = np.interp(np.arange(int(len(a) * 16000 / SR)) * (SR / 16000), np.arange(len(a)), a).astype(np.float32)
             heard = " ".join(w["w"] for w in clipper.transcribe(a16)); hw = [NUM.get(w, w) for w in norm(heard)]
             score = difflib.SequenceMatcher(None, norm(txt), hw).ratio(); print(i, sd, round(score, 3), round(len(a) / SR, 2), heard)
             if best is None or score > best[0] + .02: best = (score, sd)

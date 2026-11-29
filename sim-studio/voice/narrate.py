@@ -15,7 +15,7 @@ m,_=sf.read(sys.argv[2]); m=m if m.ndim==1 else m.mean(1); N=len(m); vo=np.zeros
 for t,txt,sp in cfg["lines"]:
     if PROVIDER=="elevenlabs": a,sr=XI.synth(txt,cfg["voice_id"],model=cfg.get("model","eleven_v3"),speed=min(max(sp,.7),1.2))
     else: a,sr=k.create(txt,voice=V,speed=sp,lang="en-us")
-    a=np.interp(np.arange(int(len(a)*SR/sr))*sr/SR,np.arange(len(a)),a)
+    a=np.interp(np.arange(int(len(a)*SR/sr))*(sr/SR),np.arange(len(a)),a)
     nz=np.where(np.abs(a)>0.01)[0]; a=a[max(nz[0]-240,0):nz[-1]+960]
     s=max(int(t*SR),cur); e=min(s+len(a),N); vo[s:e]+=a[:e-s]; cur=e+int(.1*SR)
     print(f"{t:5.2f}: {s/SR:5.2f}-{e/SR:5.2f}{'  CUT!' if e-s<len(a) else ''}  {txt}")
