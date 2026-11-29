@@ -8,9 +8,12 @@ D = ep("ep009"); SR = 48000; FPS = 30; step = sys.argv[1]
 LINES = json.load(open(f"{HERE}/lines.json", encoding="utf-8"))
 # prepared assets (voice, score, word timings, plan) ship with the repo so the GPU PC can render without the cloud tools
 import shutil
+# Copy when the work copy is missing or the repo copy is newer (a git pull updated it). A file regenerated
+# locally after the pull (e.g. by `plan`) is newer than the repo copy and is kept.
 for f in ("vo.wav", "music.wav", "words.json", "plan.json", "pick.json"):
-    src = os.path.join(HERE, "work", f)
-    if os.path.exists(src) and not os.path.exists(os.path.join(D, f)): shutil.copy(src, D)
+    src, dst = os.path.join(HERE, "work", f), os.path.join(D, f)
+    if os.path.exists(src) and (not os.path.exists(dst) or os.path.getmtime(src) > os.path.getmtime(dst)):
+        shutil.copy(src, dst); print("prepared asset updated from repo:", f, flush=True)
 def load(p):
     a, sr = sf.read(p); a = a if a.ndim == 1 else a.mean(1); a = np.interp(np.arange(int(len(a) * SR / sr)) * sr / SR, np.arange(len(a)), a)
     nz = np.where(np.abs(a) > .015)[0]; return a[max(nz[0] - 5760, 0):nz[-1] + 1200]
