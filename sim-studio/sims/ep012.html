@@ -1,0 +1,163 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>EP012 Never Sleep</title>
+<style>
+@font-face{font-family:Bricolage;src:url(/node_modules/@fontsource/bricolage-grotesque/files/bricolage-grotesque-latin-800-normal.woff2) format("woff2");font-weight:800}
+@font-face{font-family:Mono;src:url(/node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-800-normal.woff2) format("woff2");font-weight:800}
+@font-face{font-family:Mono;src:url(/node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-600-normal.woff2) format("woff2");font-weight:600}
+html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:#000}
+#stage{position:absolute;inset:0}
+.lab{position:absolute;font:800 46px Bricolage,sans-serif;color:#fff;white-space:nowrap;transform:translate(-50%,-50%);letter-spacing:.02em;padding:8px 22px;border-radius:14px;opacity:0}
+.lab small{display:block;font:600 22px Mono,monospace;letter-spacing:.2em;text-align:center;opacity:.85}
+.gold{color:#ffd27a;border:3px solid rgba(255,190,80,.85);background:rgba(60,35,0,.45);text-shadow:0 0 18px rgba(255,180,60,.9);box-shadow:0 0 30px rgba(255,170,40,.35)}
+.mag{color:#ffd0ec;border:3px solid rgba(255,80,170,.85);background:rgba(60,0,35,.45);text-shadow:0 0 18px rgba(255,80,170,.9);box-shadow:0 0 30px rgba(255,60,160,.35)}
+.cyan{color:#dff8ff;border:3px solid rgba(127,227,255,.85);background:rgba(0,40,60,.45);text-shadow:0 0 18px rgba(127,227,255,.9);box-shadow:0 0 30px rgba(127,227,255,.3)}
+.green{color:#dcffe6;border:3px solid rgba(110,255,160,.85);background:rgba(0,50,20,.45);text-shadow:0 0 18px rgba(90,255,150,.9);box-shadow:0 0 30px rgba(90,255,150,.3)}
+.red{color:#ffd0d0;border:3px solid rgba(255,90,90,.9);background:rgba(70,0,0,.5);text-shadow:0 0 18px rgba(255,80,80,.9);box-shadow:0 0 30px rgba(255,60,60,.35)}
+#zoom{position:absolute;left:64px;top:96px;font:600 24px Mono,monospace;letter-spacing:.16em;color:rgba(200,235,255,.85);text-shadow:0 0 10px rgba(0,0,0,.8)}
+#zoom b{font:800 30px Mono,monospace;color:#fff;letter-spacing:.04em}
+canvas#ov{position:absolute;inset:0}
+</style></head><body>
+<div id="stage"></div><canvas id="ov" width="1080" height="1920"></canvas>
+<div id="zoom"></div>
+<div class="lab" id="L1"></div><div class="lab" id="L2"></div><div class="lab" id="L3"></div>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { ease, easeOut, lerp, rnd, reseed } from "/engine/core.js";
+import { bioStage, cues, pharmaMat, proteinSurface, ballStick, chainMolecule, cell, nerve, dust, lights, xrayWindow, GLOW, V, smooth, clamp } from "/engine/bio.js";
+const Q = new URLSearchParams(location.search); const SEG = Q.get("seg"); const DUR = +Q.get("dur");
+const st = bioStage(document.getElementById("stage")); const ov = document.getElementById("ov").getContext("2d"); const $ = id => document.getElementById(id);
+function label(id, html, cls, x, y, a) { const e = $(id); e.className = "lab " + cls; e.innerHTML = html; e.style.left = x + "px"; e.style.top = y + "px"; e.style.opacity = a; e.style.transform = `translate(-50%,-50%) scale(${.9 + .1 * a})`; }
+function reset() { for (const i of ["L1", "L2", "L3"]) $(i).style.opacity = 0; ov.clearRect(0, 0, 1080, 1920); }
+function zoom(txt) { $("zoom").innerHTML = `MAGNIFICATION <b>${txt}</b>`; }
+function cam(pos, tgt, fov = 40) { st.camera.position.copy(pos); st.camera.lookAt(tgt); st.camera.fov = fov; st.camera.updateProjectionMatrix(); st.camera.updateMatrixWorld(); }
+const proj = v => { const p = v.clone().project(st.camera); return [(p.x + 1) / 2 * 1080, (1 - p.y) / 2 * 1920]; };
+const sprite = (col, s, op = 1) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false })); m.scale.setScalar(s); return m; };
+function meter(v, a = 1, title = "NERVE SENSITIVITY", y = 1640) { const g = ov; g.save(); g.globalAlpha = a; g.font = "600 26px Mono"; g.fillStyle = "#ffb8d0"; g.textAlign = "left"; g.fillText(title, 120, y - 18);
+  g.textAlign = "right"; g.fillStyle = "#fff"; g.font = "800 44px Mono"; g.fillText(Math.round(v) + "%", 960, y - 12);
+  for (let i = 0; i < 24; i++) { const on = i / 24 < v / 100; g.fillStyle = on ? `hsl(${330 - i * 6},95%,${55 + i}%)` : "rgba(255,255,255,.1)"; if (on) { g.shadowColor = "#ff3b8a"; g.shadowBlur = 14; } else g.shadowBlur = 0;
+    g.beginPath(); g.roundRect(120 + i * 35.4, y, 28, 40, 6); g.fill(); } g.restore(); }
+
+// ---------------- glass body with vessel network ----------------
+function glassBody(s) {
+  const g = new THREE.Group(); const U = { op: { value: 1 } };
+  const mat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    vertexShader: `varying vec3 vN; varying vec3 vV; void main(){ vec4 mv=modelViewMatrix*vec4(position,1.); vV=-mv.xyz; vN=normalMatrix*normal; gl_Position=projectionMatrix*mv; }`,
+    fragmentShader: `uniform float op; varying vec3 vN; varying vec3 vV; void main(){ float fr=pow(max(1.-abs(dot(normalize(vN),normalize(vV))),0.),2.6); gl_FragColor=vec4(vec3(.35,.75,1.)*(.02+fr*.6)*op,1.); }` });
+  const part = (geo, p, r = [0, 0, 0]) => { const m = new THREE.Mesh(geo, mat); m.position.set(...p); m.rotation.set(...r); g.add(m); };
+  part(new THREE.SphereGeometry(.13, 48, 32), [0, 1.66, 0]); part(new THREE.CapsuleGeometry(.05, .08, 8, 24), [0, 1.5, 0]);
+  const torso = new THREE.CapsuleGeometry(.17, .42, 12, 40); torso.scale(1.25, 1, .72); part(torso, [0, 1.17, 0]);
+  for (const sd of [1, -1]) { part(new THREE.CapsuleGeometry(.05, .3, 8, 24), [sd * .27, 1.24, 0], [0, 0, sd * .12]); part(new THREE.CapsuleGeometry(.042, .28, 8, 24), [sd * .31, .93, .03], [-.1, 0, sd * .05]);
+    part(new THREE.CapsuleGeometry(.075, .4, 8, 24), [sd * .1, .62, 0]); part(new THREE.CapsuleGeometry(.055, .38, 8, 24), [sd * .1, .2, 0]); }
+  // vessels: paths from the heart / gut to every limb and the head
+  reseed(12); const ends = [[0, 1.7, 0], [.33, .78, .04], [-.33, .78, .04], [.1, .02, .04], [-.1, .02, .04], [.2, 1.3, .05], [-.2, 1.3, .05], [0, .92, .1]]; const paths = [];
+  for (let k = 0; k < 26; k++) { const e = ends[k % ends.length]; const start = V(.02, 1.22, .05); const pts = [start]; const end = V(e[0] + (rnd() - .5) * .05, e[1] + (rnd() - .5) * .08, e[2] + (rnd() - .5) * .04);
+    for (let i = 1; i <= 5; i++) { const u = i / 5; pts.push(start.clone().lerp(end, u).add(V((rnd() - .5) * .04, (rnd() - .5) * .04, (rnd() - .5) * .03))); } paths.push(new THREE.CatmullRomCurve3(pts)); }
+  const vU = { t: { value: 0 }, gold: { value: 0 } };
+  const vmat = new THREE.ShaderMaterial({ uniforms: vU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader: `uniform float t,gold; varying vec2 vUv; void main(){ float flow=.5+.5*sin(vUv.x*40.-t*6.); float fill=step(vUv.x,gold);
+      vec3 c=mix(vec3(.9,.15,.2)*.35,vec3(1.,.62,.12)*(.45+.4*flow),fill); gl_FragColor=vec4(c,1.); }` });
+  paths.forEach(c => g.add(new THREE.Mesh(new THREE.TubeGeometry(c, 60, .006, 8), vmat)));
+  const inj = sprite(0xff2a3a, .35, 1); inj.position.set(-.1, .07, .06); g.add(inj); const inj2 = sprite(0xff6a6a, .12, 1); inj2.position.copy(inj.position); g.add(inj2);
+  const stomach = sprite(0xffb020, .18, 0); stomach.position.set(.05, 1.05, .08); g.add(stomach);
+  s.add(g); return { g, U, vU, inj, inj2, stomach };
+}
+// activity meter (cyan->green when high, falls to grey-blue when quiet)
+function ameter(v, a = 1, title = "NEURON ACTIVITY", y = 1640) { const g = ov; g.save(); g.globalAlpha = a; g.font = "600 26px Mono"; g.fillStyle = "#bfefff"; g.textAlign = "left"; g.fillText(title, 120, y - 18);
+  g.textAlign = "right"; g.fillStyle = "#fff"; g.font = "800 44px Mono"; g.fillText(Math.round(v) + "%", 960, y - 12);
+  for (let i = 0; i < 24; i++) { const on = i / 24 < v / 100; g.fillStyle = on ? `hsl(${190 - i * 3},95%,${50 + i}%)` : "rgba(255,255,255,.1)"; if (on) { g.shadowColor = "#3bd8ff"; g.shadowBlur = 14; } else g.shadowBlur = 0;
+    g.beginPath(); g.roundRect(120 + i * 35.4, y, 28, 40, 6); g.fill(); } g.restore(); }
+// ---------------- particle brain: activity flicker, travelling waves, a "dark front", regional nodes ----------------
+function brainCloud(s, { n = 52000 } = {}) {
+  reseed(5); const P = [], R = []; const fold = (x, y, z) => .055 * Math.sin(x * 9 + Math.sin(z * 7) * 2) * Math.sin(z * 8 + Math.sin(y * 6) * 2);
+  for (let i = 0; i < n; i++) { let x, y, z, l; do { x = rnd() * 2 - 1; y = rnd() * 2 - 1; z = rnd() * 2 - 1; l = Math.hypot(x, y, z); } while (l > 1 || l < .1); x /= l; y /= l; z /= l;
+    const r = (1 + fold(x, y, z)) * (i % 5 ? 1 : .6 + rnd() * .35); let py = y * .78 * r; if (py < -.35) py = -.35 + (py + .35) * .5; P.push(x * .72 * r + Math.sign(x) * .05, py, z * r); R.push(rnd()); }
+  const bg = new THREE.BufferGeometry(); bg.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); bg.setAttribute("rr", new THREE.Float32BufferAttribute(R, 1));
+  const U = { t: { value: 0 }, act: { value: 1 }, slow: { value: 0 }, front: { value: 3 }, gold: { value: 0 }, dim: { value: 1 }, jit: { value: 0 }, red: { value: 0 } };
+  const pts = new THREE.Points(bg, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `attribute float rr; uniform float t,act,slow,front,gold,dim,jit,red; varying vec3 C;
+      void main(){ vec3 P=position+jit*.12*vec3(sin(t*9.+rr*40.),cos(t*7.+rr*31.),sin(t*8.+rr*23.))*step(.35,rr); vec4 mv=modelViewMatrix*vec4(P,1.); gl_Position=projectionMatrix*mv;
+        float spk=smoothstep(.9,1.,fract(rr*37.1+t*(.7+rr*1.3)));                 // fast random firing (awake)
+        float wav=.5+.5*sin(position.z*5.-t*1.6+position.y*2.);                     // slow sweeping waves (sleep)
+        float a=mix(.35+spk*1.6,.45+wav*wav*1.5,slow)*act;
+        float off=smoothstep(front-.25,front+.25,position.z);                       // dark front sweeps front(+z) to back(-z) as front decreases
+        a*=mix(1.,.06,off); a*=dim;
+        C=mix(mix(vec3(.2,.5,1.),vec3(.8,.56,.2),gold),vec3(1.,.15,.2)*(1.+spk*2.),red*step(.5,rr))*a; gl_PointSize=(2.1+spk*act*1.6)*(4./-mv.z); }`,
+    fragmentShader: `varying vec3 C; void main(){ float d=length(gl_PointCoord-.5); if(d>.5)discard; gl_FragColor=vec4(C*smoothstep(.5,0.,d),1.); }` }));
+  s.add(pts); return { pts, U };
+}
+const S = {};
+const bigText = (txt, y, col = "#fff", size = 150, a = 1, glowc = "#4aa8ff") => { const g = ov; g.save(); g.globalAlpha = a; g.textAlign = "center"; g.font = `800 ${size}px Mono`; g.fillStyle = col; g.shadowColor = glowc; g.shadowBlur = 40; g.fillText(txt, 540, y); g.restore(); };
+const newBrain = (bg = 0x03030a) => { const s = new THREE.Scene(); s.background = new THREE.Color(bg); const B = brainCloud(s); dust(s, { n: 500, spread: 10, size: .025 }); return { s, B }; };
+const camBrain = (t, k = 0) => cam(V(lerp(2.7, 2.4, t / DUR) + k, .35, lerp(3.0, 2.7, t / DUR)), V(0, -.05, 0), 42);
+const LOOK = { bloom: 1.1, bloomThreshold: .3, dof: false, vignette: .55, ao: false };
+// 0 hook: bright busy brain; at "slept" it sags
+S.hook = async () => { const { s, B } = newBrain(); const C = cues({ never: DUR * .5, slept: DUR * .75 });
+  return { scene: s, frame(t) { reset(); zoom("×1"); B.U.t.value = t; B.pts.rotation.y = -.6 + t * .12; B.U.act.value = 1.2 - .35 * smooth(C.slept - .2, C.slept + .8, t); camBrain(t);
+    label("L1", "WHAT IF", "cyan", 540, 420, smooth(.1, .4, t)); label("L2", "YOU NEVER SLEPT AGAIN", "red", 540, 1680, smooth(C.never, C.never + .25, t)); return LOOK; } }; };
+// 1 day 1: counter + alertness meter
+S.day1 = async () => { const { s, B } = newBrain(); const C = cues({ tired: DUR * .6 });
+  return { scene: s, frame(t) { reset(); zoom("×1"); B.U.t.value = t; B.pts.rotation.y = -.5 + t * .1; const k = smooth(C.tired - .5, C.tired + 1, t); B.U.act.value = lerp(1.1, .8, k); camBrain(t);
+    bigText("DAY 1", 520, "#fff", 140, smooth(0, .3, t)); ameter(lerp(88, 70, k), smooth(.2, .5, t), "ALERTNESS"); label("L1", "JUST TIRED", "cyan", 540, 1730, smooth(C.tired, C.tired + .3, t)); return LOOK; } }; };
+// 2 microsleeps: brain blinks off for a few seconds; the person doesn't notice
+S.micro = async () => { const { s, B } = newBrain(); const C = cues({ seconds: DUR * .35, notice: DUR * .75 }); const off = t => { for (const c of [C.seconds - .1, C.seconds + 1.15]) if (t >= c && t < c + .7) return 1; return 0; };
+  return { scene: s, frame(t) { reset(); zoom("×1"); B.U.t.value = t; B.pts.rotation.y = -.5 + t * .1; const o = off(t); B.U.dim.value = 1 - .95 * o; B.U.act.value = .85; B.U.jit.value = .15; camBrain(t);
+    bigText("DAY 2", 520, "#fff", 140, smooth(0, .3, t)); const g = ov; g.save(); g.globalAlpha = o; g.font = "800 60px Mono"; g.fillStyle = "#ff6a6a"; g.textAlign = "center"; g.fillText("● MICROSLEEP", 540, 700); g.restore();
+    label("L1", "AWARENESS: 0", "red", 540, 1730, o); label("L2", "YOU DON'T NOTICE", "cyan", 540, 1730, smooth(C.notice, C.notice + .25, t) * (1 - o)); return LOOK; } }; };
+// 3 hallucinations: dark room, a shadow figure in the corner of the eye, faces in the noise
+S.halluc = async () => { const { s, B } = newBrain(0x020206); B.U.act.value = .9; B.U.dim.value = .8; B.U.jit.value = .35; const C = cues({ things: DUR * .1, shadows: DUR * .4, faces: DUR * .72 });
+  return { scene: s, frame(t) { reset(); zoom("×1"); B.U.t.value = t; B.pts.rotation.y = -.5 + t * .1; B.U.red.value = smooth(C.things, C.things + 1, t) * .6; camBrain(t); const g = ov;
+    bigText("DAY 3", 520, "#fff", 140, smooth(0, .3, t));
+    // shadow figure at the edge of vision: drifts in, vanishes when "looked at" (a flicker)
+    const sh = smooth(C.shadows - .2, C.shadows + .6, t) * (1 - smooth(C.shadows + 1.4, C.shadows + 1.6, t)) * (Math.sin(t * 40) > -.9 ? 1 : .3);
+    g.save(); g.globalAlpha = .85 * sh; const x = lerp(1010, 900, smooth(C.shadows, C.shadows + 1.4, t)); g.fillStyle = "#000"; g.shadowColor = "rgba(255,40,40,.7)"; g.shadowBlur = 40;
+    g.beginPath(); g.ellipse(x, 1020, 50, 60, 0, 0, 7); g.fill(); g.beginPath(); g.roundRect(x - 90, 1070, 180, 600, 70); g.fill(); g.restore();
+    // pareidolia: a face made of dust dots
+    const f = smooth(C.faces - .1, C.faces + .5, t) * (.6 + .4 * Math.sin(t * 6)); g.save(); g.globalAlpha = f * .8; g.fillStyle = "#ffdede"; g.shadowColor = "#ff3030"; g.shadowBlur = 30;
+    for (const [dx, dy] of [[-120, 0], [120, 0]]) { g.beginPath(); g.ellipse(200 + dx, 800 + dy, 22, 14, 0, 0, 7); g.fill(); } g.beginPath(); g.ellipse(200, 940, 70, 18, 0, 0, Math.PI); g.fill(); g.restore();
+    label("L1", "SEEING THINGS", "red", 540, 330, smooth(C.things, C.things + .3, t)); label("L2", "NOT REAL", "red", 540, 1730, smooth(C.faces, C.faces + .3, t)); return { ...LOOK, flash: .08 * (Math.sin(t * 40) > .97 ? 1 : 0) }; } }; };
+// 4 wash: cyan fluid sweeps through the brain and carries amber waste out
+S.wash = async () => { const { s, B } = newBrain(); B.U.slow.value = 1; B.U.act.value = .7; const C = cues({ washes: DUR * .15, flushes: DUR * .5, waste: DUR * .85 });
+  const n = 2600; const wp = [], wr = []; reseed(91); for (let i = 0; i < n; i++) { let x, y, z; do { x = rnd() * 2 - 1; y = rnd() * 2 - 1; z = rnd() * 2 - 1; } while (x * x + y * y + z * z > .8); wp.push(x * .62, y * .55, z * .85); wr.push(rnd()); }
+  const mk = (col, wasteMode) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(wp, 3)); g.setAttribute("rr", new THREE.Float32BufferAttribute(wr, 1)); const U = { t: { value: 0 }, k: { value: 0 }, col: { value: new THREE.Color(col) } };
+    const m = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: `attribute float rr; uniform float t,k; varying float A; void main(){ vec3 P=position; ${wasteMode ? "P.z-=k*(1.+rr*1.6)*1.4; P.y+=sin(t*2.+rr*30.)*.01; A=(1.-smoothstep(.55,.95,k*(.4+rr)))*smoothstep(-1.2,-.7,P.z);" : "P.z=mod(P.z+1.+t*(.35+.6*k)*(.5+rr),2.)-1.; A=k*(.3+.7*sin(3.14*(P.z+1.)/2.));"}
+        vec4 mv=modelViewMatrix*vec4(P,1.); gl_Position=projectionMatrix*mv; gl_PointSize=(${wasteMode ? "4.4" : "3.2"})*(4./-mv.z); }`,
+      fragmentShader: `uniform vec3 col; varying float A; void main(){ float d=length(gl_PointCoord-.5); if(d>.5)discard; gl_FragColor=vec4(col*smoothstep(.5,0.,d)*A*1.4,1.); }` })); s.add(m); return { m, U }; };
+  const W = mk(0xffa21a, true), F = mk(0x4ad8ff, false);
+  return { scene: s, frame(t) { reset(); zoom("×1"); B.U.t.value = t; B.pts.rotation.y = -.5 + t * .08; camBrain(t); const k = smooth(C.flushes - .6, C.flushes + 1.8, t); F.U.t.value = t; F.U.k.value = smooth(C.washes - .2, C.washes + 1, t); W.U.t.value = t; W.U.k.value = k; for (const o of [W.m, F.m]) o.rotation.y = B.pts.rotation.y;
+    ameter(100 - 80 * k, smooth(.2, .5, t), "WASTE IN BRAIN"); label("L1", "BRAIN WASH", "cyan", 540, 420, smooth(C.washes, C.washes + .3, t)); label("L2", "WASTE FLUSHED OUT", "gold", 540, 1730, smooth(C.waste - .2, C.waste + .2, t)); return LOOK; } }; };
+// 5 misfire: waste stays, red misfiring neurons
+S.misfire = async () => { const { s, B } = newBrain(); const C = cues({ stays: DUR * .25, mis: DUR * .7 });
+  return { scene: s, frame(t) { reset(); zoom("×1"); B.U.t.value = t; B.pts.rotation.y = -.5 + t * .1; B.U.gold.value = smooth(C.stays - .2, C.stays + 1, t) * .8; B.U.red.value = smooth(C.mis - .3, C.mis + .6, t); B.U.jit.value = smooth(C.mis - .3, C.mis + .6, t) * .7; B.U.act.value = 1.3; camBrain(t);
+    ameter(lerp(25, 95, smooth(C.stays, C.stays + 1.6, t)), smooth(.2, .5, t), "WASTE BUILD-UP"); label("L1", "WASTE STAYS", "gold", 540, 420, smooth(C.stays, C.stays + .3, t)); label("L2", "NEURONS MISFIRE", "red", 540, 1730, smooth(C.mis, C.mis + .3, t)); return { ...LOOK, bloom: 1.3 }; } }; };
+// 6 timeline: 0 to 264 hours, Randy Gardner
+S.timeline = async () => { const { s, B } = newBrain(); B.U.act.value = .6; const C = cues({ teen: DUR * .25, eleven: DUR * .6 });
+  return { scene: s, frame(t) { reset(); zoom("×1"); B.U.t.value = t; B.pts.rotation.y = -.5 + t * .08; camBrain(t); const g = ov; const k = ease(smooth(C.teen, C.eleven + .8, t)); const hrs = Math.round(264 * k);
+    B.U.dim.value = lerp(1, .8, k); B.U.act.value = lerp(.9, 1.2, k); B.U.jit.value = k * .3; g.save(); g.textAlign = "center"; g.font = "800 120px Mono"; g.fillStyle = "#fff"; g.shadowColor = "#ff6a6a"; g.shadowBlur = 40; g.globalAlpha = smooth(.1, .4, t); g.fillText(hrs + " H", 540, 560); g.font = "600 34px Mono"; g.shadowBlur = 0; g.fillStyle = "#ffb8b8"; g.fillText(`DAY ${Math.min(11, 1 + Math.floor(hrs / 24))} OF 11`, 540, 620); g.restore();
+    g.save(); g.globalAlpha = smooth(.2, .5, t); g.strokeStyle = "rgba(255,255,255,.2)"; g.lineWidth = 6; g.beginPath(); g.moveTo(120, 1700); g.lineTo(960, 1700); g.stroke(); g.strokeStyle = "#ff6a6a"; g.shadowColor = "#ff3030"; g.shadowBlur = 20; g.lineWidth = 10; g.beginPath(); g.moveTo(120, 1700); g.lineTo(120 + 840 * k, 1700); g.stroke(); g.restore();
+    label("L1", "RANDY GARDNER · 1964", "cyan", 540, 330, smooth(C.teen, C.teen + .3, t)); return LOOK; } }; };
+// 7 fray: heavily frayed brain; a sentence that never finishes
+S.fray = async () => { const { s, B } = newBrain(); B.U.dim.value = .6; B.U.act.value = .9; B.U.jit.value = .8; B.U.red.value = .3; const C = cues({ focus: DUR * .25, sentence: DUR * .7 });
+  return { scene: s, frame(t) { reset(); zoom("×1"); B.U.t.value = t; B.pts.rotation.y = -.5 + t * .08; B.U.dim.value = lerp(.95, .7, t / DUR); B.U.act.value = 1.3; camBrain(t); const g = ov;
+    g.save(); g.textAlign = "center"; g.font = "800 54px Mono"; g.shadowColor = "#6aa8ff"; g.shadowBlur = 20; const full = "I CAN'T... I WAS... THE... WHAT WAS I"; const n = Math.floor(full.length * smooth(C.sentence - .2, C.sentence + 1.6, t)); g.fillStyle = "#cfe4ff"; g.globalAlpha = smooth(C.sentence - .3, C.sentence, t) * (.85 + .15 * Math.sin(t * 5)); g.fillText(full.slice(0, n) + (Math.sin(t * 8) > 0 ? "_" : ""), 540, 1700); g.restore();
+    label("L1", "CAN'T FOCUS", "red", 540, 420, smooth(C.focus, C.focus + .3, t)); return LOOK; } }; };
+// 8 recover: black, then 14 hours, brain relights with slow waves
+S.recover = async () => { const { s, B } = newBrain(); B.U.slow.value = 1; const C = cues({ slept: DUR * .15, recovered: DUR * .7 });
+  return { scene: s, frame(t) { reset(); zoom("×1"); B.U.t.value = t; B.pts.rotation.y = -.5 + t * .06; camBrain(t); const k = smooth(C.recovered - .8, C.recovered + .8, t); B.U.dim.value = lerp(.12, 1, k); B.U.act.value = lerp(.5, 1, k); B.U.jit.value = 1 - k; B.U.red.value = 0;
+    const hrs = Math.min(14, Math.round(14 * smooth(C.slept, C.slept + 2, t))); bigText(hrs + " H SLEEP", 520, "#bfe8ff", 100, smooth(C.slept - .1, C.slept + .2, t), "#4aa8ff"); label("L1", "MOSTLY RECOVERED", "cyan", 540, 1730, smooth(C.recovered, C.recovered + .3, t)); return LOOK; } }; };
+// 9 end: relit brain, slow wash; loops back to the hook
+S.end = async () => { const { s, B } = newBrain(); B.U.slow.value = 1; B.U.act.value = .9; const C = cues({ cleaning: DUR * .45, wait: DUR * .8 });
+  const n = 1800, p = [], r = []; reseed(5); for (let i = 0; i < n; i++) { p.push((rnd() - .5) * 1.3, (rnd() - .5) * 1., (rnd() - .5) * 1.7); r.push(rnd()); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("rr", new THREE.Float32BufferAttribute(r, 1)); const U = { t: { value: 0 } };
+  const fl = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `attribute float rr; uniform float t; varying float A; void main(){ vec3 P=position; P.z=mod(P.z+.85+t*(.25+.4*rr),1.7)-.85; A=sin(3.14*(P.z+.85)/1.7); vec4 mv=modelViewMatrix*vec4(P,1.); gl_Position=projectionMatrix*mv; gl_PointSize=3.*(4./-mv.z); }`,
+    fragmentShader: `varying float A; void main(){ float d=length(gl_PointCoord-.5); if(d>.5)discard; gl_FragColor=vec4(vec3(.3,.85,1.)*smoothstep(.5,0.,d)*A,1.); }` })); s.add(fl);
+  return { scene: s, frame(t) { reset(); zoom("×1"); B.U.t.value = t; U.t.value = t; B.pts.rotation.y = -.6 + t * .1; fl.rotation.y = B.pts.rotation.y; camBrain(t);
+    label("L1", "SLEEP = CLEANING", "cyan", 540, 420, smooth(C.cleaning - .1, C.cleaning + .2, t)); label("L2", "IT WON'T WAIT", "red", 540, 1730, smooth(C.wait, C.wait + .25, t)); return LOOK; } }; };
+
+const scene = await S[SEG]();
+window.renderAt = t => { ov.clearRect(0, 0, 1080, 1920); const look = scene.frame(t); st.render(scene.scene, t, look); };
+window.DURATION = DUR;
+await Promise.all(["800 60px Mono", "600 26px Mono", "800 46px Bricolage"].map(f => document.fonts.load(f))); await document.fonts.ready; window.renderAt(0); window.READY = true;
+</script></body></html>
