@@ -51,6 +51,15 @@ Claude builds the videos. The user posts them and does account actions. Be terse
 6. Claude checks the mp4: 2 fps contact sheet of all frames, then zoom on anything odd. Check label/caption overlap, glitches, sync.
 7. Only then give title, description (sources + disclaimer), hashtags, pinned comment.
 
+## Batch mode (new episodes)
+- New episode = `epNNN/lines.json` + `epNNN/episode.json` (shots, cuewords, gaps, captions; see the docstring in `pipeline.py`)
+  + `sims/epNNN.html` + `epNNN/music.py` (gets the work dir as argv[1], writes music.wav). `ep010/episode.json` is the segments-mode example.
+- `python pipeline.py epNNN [steps] [--force]`: voice pick plan words sound render final qc sheet. Every step skips when its output exists.
+  `python pipeline.py epNNN render 3 5` re-renders only shots 3 and 5.
+- Overnight on the PC: `set MB=4` then `python batch.py ep011 ep012 ep013` (or `--all`). A failing episode is logged and skipped.
+  Morning: `renders/batch_report.md` (QC per episode) + `*_sheet.jpg` contact sheets. The user sends the report and the mp4s; Claude checks the sheets.
+- Old build.py files (EP004-EP010) still work; use pipeline.py for EP011 on.
+
 ## Hard-won rules
 - Captions sit at y 1330-1480 (1080x1920). Keep scene labels at y < 600 or > 1600.
 - Spell "minute" as "min-it" / "minnit" in lines (Chatterbox says "my-noot" otherwise). A line-initial "Minnit" fails; "Min-it" works.
@@ -70,7 +79,7 @@ Do not open a PR unless the user asks.
 ## Status
 Finished: EP004 caffeine, EP005 alcohol, EP006 deep sea, EP007 sun vanished, EP008 tickle, EP009 painkiller (posted),
 EP010 anesthesia (cloud CPU render, no motion blur, `renders/EP010_anesthesia_{yellow,clean}.mp4`, post text in `ep010/POST.md`; optional GPU MB=4 re-render on the PC).
-Next: "What Happens in Your Brain When You Learn Something New".
+Next: EP011 "Night Shift Rules 2" (Night 2 at Kelvin Station, sequel to EP006, script in ep011/lines.json, waiting for approval). Then "What Happens in Your Brain When You Learn Something New".
 Cloud can now do the whole flow when the PC is unreachable: voice (Chatterbox CPU ~1 min/line), `build.py words` (Parakeet alignment), music (VSCO samples
 converted into ../samples), SwiftShader render with `CHROME_PATH=/opt/pw-browsers/chromium RENDER_GL=swiftshader` (~35 min for 35 s, 2 parallel jobs).
 After EP010: build reusable scene templates (~8 types: body glass-man, cells, protein docking, nerve fiber, brain particles, tissue layer, scale dive, labels)

@@ -1,0 +1,8 @@
+{"out": "EP010_anesthesia", "mode": "segments",
+ "shots": [[0, "hook"], [1, "sleep"], [2, "surgery"], [3, "receptor"], [4, "normal"], [5, "propofol"], [6, "network"], [7, "gap"], [8, "end"]],
+ "cuewords": {"hook": {"not": "doesn", "sleep": "sleep"}, "sleep": {"busy": "busy", "noise": "noise", "wake": "wake"}, "surgery": {"cut": "cut", "nothing": "nothing"},
+   "receptor": {"propofol": "propofol", "switch": "switch", "gaba": "gaba"}, "normal": {"calm": "calm", "split": "split"},
+   "propofol": {"wedges": "wedges", "chloride": "chloride", "quiet": "quiet"}, "network": {"billions": "billions", "talking": "talking"},
+   "gap": {"cycles": "cycles", "time": "time", "gap": "gap"}, "end": {"coma": "coma", "sleep": "sleep"}},
+ "gap": [0.45, 0.4, 0.45, 0.35, 0.4, 0.45, 0.45, 0.5, 0], "tail": 1.2, "seeds": [7, 11],
+ "captions": ["yellow", "clean"]}
