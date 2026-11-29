@@ -116,7 +116,7 @@ S.halluc = async () => { const { s, B } = newBrain(0x020206); B.U.act.value = .9
     // pareidolia: a face made of dust dots
     const f = smooth(C.faces - .1, C.faces + .5, t) * (.6 + .4 * Math.sin(t * 6)); g.save(); g.globalAlpha = f * .8; g.fillStyle = "#ffdede"; g.shadowColor = "#ff3030"; g.shadowBlur = 30;
     for (const [dx, dy] of [[-120, 0], [120, 0]]) { g.beginPath(); g.ellipse(200 + dx, 800 + dy, 22, 14, 0, 0, 7); g.fill(); } g.beginPath(); g.ellipse(200, 940, 70, 18, 0, 0, Math.PI); g.fill(); g.restore();
-    label("L1", "SEEING THINGS", "red", 540, 330, smooth(C.things, C.things + .3, t)); label("L2", "NOT REAL", "red", 540, 1730, smooth(C.faces, C.faces + .3, t)); return { ...LOOK, flash: .08 * (Math.sin(t * 40) > .97 ? 1 : 0) }; } }; };
+    label("L1", "SEEING THINGS", "red", 540, 330, smooth(C.things, C.things + .3, t)); label("L2", "NOT REAL", "red", 540, 1730, smooth(C.faces, C.faces + .3, t)); return LOOK; } }; };
 // 4 wash: cyan fluid sweeps through the brain and carries amber waste out
 S.wash = async () => { const { s, B } = newBrain(); B.U.slow.value = 1; B.U.act.value = .7; const C = cues({ washes: DUR * .15, flushes: DUR * .5, waste: DUR * .85 });
   const n = 2600; const wp = [], wr = []; reseed(91); for (let i = 0; i < n; i++) { let x, y, z; do { x = rnd() * 2 - 1; y = rnd() * 2 - 1; z = rnd() * 2 - 1; } while (x * x + y * y + z * z > .8); wp.push(x * .62, y * .55, z * .85); wr.push(rnd()); }
