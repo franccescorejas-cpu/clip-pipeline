@@ -79,7 +79,8 @@ Do not open a PR unless the user asks.
 ## Status
 Finished: EP004 caffeine, EP005 alcohol, EP006 deep sea, EP007 sun vanished, EP008 tickle, EP009 painkiller (posted),
 EP010 anesthesia (cloud CPU render, no motion blur, `renders/EP010_anesthesia_{yellow,clean}.mp4`, post text in `ep010/POST.md`; optional GPU MB=4 re-render on the PC).
-Next: EP011 "Night Shift Rules 2" (Night 2 at Kelvin Station, sequel to EP006, script in ep011/lines.json, waiting for approval). Then "What Happens in Your Brain When You Learn Something New".
+EP011 Night Shift Rules 2 (first pipeline.py episode, page mode, cloud render is final quality since it is 2D; `ep011/POST.md`; pinned comment asks viewers to decide Night 3).
+Next: Night Shift Rules 3 (follow the KILL LIGHT / KEEP IT ON vote). Then "What Happens in Your Brain When You Learn Something New".
 Cloud can now do the whole flow when the PC is unreachable: voice (Chatterbox CPU ~1 min/line), `build.py words` (Parakeet alignment), music (VSCO samples
 converted into ../samples), SwiftShader render with `CHROME_PATH=/opt/pw-browsers/chromium RENDER_GL=swiftshader` (~35 min for 35 s, 2 parallel jobs).
 After EP010: build reusable scene templates (~8 types: body glass-man, cells, protein docking, nerve fiber, brain particles, tissue layer, scale dive, labels)
