@@ -14,7 +14,7 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,decodeURIComponent(q.
      // RENDER_COMPOSITE=cpu composites the page on the CPU (WebGL stays on the GPU). Off by default: the black
      // rectangles it was meant to fix turned out to be NaN pixels in the scene, fixed in engine/core.js.
      ...(process.env.RENDER_COMPOSITE==='cpu'?['--disable-gpu-compositing','--disable-gpu-rasterization']:[])];
- const b=await chromium.launch({args});
+ const b=await chromium.launch({args,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});
  const p=await b.newPage({viewport:{width:1080,height:1920},deviceScaleFactor:1});
  p.on('pageerror',e=>console.error('PAGEERR',e.message)); p.on('console',m=>{if(m.type()==='error')console.error('CONSOLE',m.text())});
  await p.goto(`http://127.0.0.1:${port}/${page_}`); await p.waitForFunction('window.READY===true',null,{timeout:60000});

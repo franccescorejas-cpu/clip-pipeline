@@ -1,0 +1,249 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>EP010 Anesthesia</title>
+<style>
+@font-face{font-family:Bricolage;src:url(/node_modules/@fontsource/bricolage-grotesque/files/bricolage-grotesque-latin-800-normal.woff2) format("woff2");font-weight:800}
+@font-face{font-family:Mono;src:url(/node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-800-normal.woff2) format("woff2");font-weight:800}
+@font-face{font-family:Mono;src:url(/node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-600-normal.woff2) format("woff2");font-weight:600}
+html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:#000}
+#stage{position:absolute;inset:0}
+.lab{position:absolute;font:800 46px Bricolage,sans-serif;color:#fff;white-space:nowrap;transform:translate(-50%,-50%);letter-spacing:.02em;padding:8px 22px;border-radius:14px;opacity:0}
+.lab small{display:block;font:600 22px Mono,monospace;letter-spacing:.2em;text-align:center;opacity:.85}
+.gold{color:#ffd27a;border:3px solid rgba(255,190,80,.85);background:rgba(60,35,0,.45);text-shadow:0 0 18px rgba(255,180,60,.9);box-shadow:0 0 30px rgba(255,170,40,.35)}
+.mag{color:#ffd0ec;border:3px solid rgba(255,80,170,.85);background:rgba(60,0,35,.45);text-shadow:0 0 18px rgba(255,80,170,.9);box-shadow:0 0 30px rgba(255,60,160,.35)}
+.cyan{color:#dff8ff;border:3px solid rgba(127,227,255,.85);background:rgba(0,40,60,.45);text-shadow:0 0 18px rgba(127,227,255,.9);box-shadow:0 0 30px rgba(127,227,255,.3)}
+.green{color:#dcffe6;border:3px solid rgba(110,255,160,.85);background:rgba(0,50,20,.45);text-shadow:0 0 18px rgba(90,255,150,.9);box-shadow:0 0 30px rgba(90,255,150,.3)}
+.red{color:#ffd0d0;border:3px solid rgba(255,90,90,.9);background:rgba(70,0,0,.5);text-shadow:0 0 18px rgba(255,80,80,.9);box-shadow:0 0 30px rgba(255,60,60,.35)}
+#zoom{position:absolute;left:64px;top:96px;font:600 24px Mono,monospace;letter-spacing:.16em;color:rgba(200,235,255,.85);text-shadow:0 0 10px rgba(0,0,0,.8)}
+#zoom b{font:800 30px Mono,monospace;color:#fff;letter-spacing:.04em}
+canvas#ov{position:absolute;inset:0}
+</style></head><body>
+<div id="stage"></div><canvas id="ov" width="1080" height="1920"></canvas>
+<div id="zoom"></div>
+<div class="lab" id="L1"></div><div class="lab" id="L2"></div><div class="lab" id="L3"></div>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { ease, easeOut, lerp, rnd, reseed } from "/engine/core.js";
+import { bioStage, cues, pharmaMat, proteinSurface, ballStick, chainMolecule, cell, nerve, dust, lights, xrayWindow, GLOW, V, smooth, clamp } from "/engine/bio.js";
+const Q = new URLSearchParams(location.search); const SEG = Q.get("seg"); const DUR = +Q.get("dur");
+const st = bioStage(document.getElementById("stage")); const ov = document.getElementById("ov").getContext("2d"); const $ = id => document.getElementById(id);
+function label(id, html, cls, x, y, a) { const e = $(id); e.className = "lab " + cls; e.innerHTML = html; e.style.left = x + "px"; e.style.top = y + "px"; e.style.opacity = a; e.style.transform = `translate(-50%,-50%) scale(${.9 + .1 * a})`; }
+function reset() { for (const i of ["L1", "L2", "L3"]) $(i).style.opacity = 0; ov.clearRect(0, 0, 1080, 1920); }
+function zoom(txt) { $("zoom").innerHTML = `MAGNIFICATION <b>${txt}</b>`; }
+function cam(pos, tgt, fov = 40) { st.camera.position.copy(pos); st.camera.lookAt(tgt); st.camera.fov = fov; st.camera.updateProjectionMatrix(); st.camera.updateMatrixWorld(); }
+const proj = v => { const p = v.clone().project(st.camera); return [(p.x + 1) / 2 * 1080, (1 - p.y) / 2 * 1920]; };
+const sprite = (col, s, op = 1) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false })); m.scale.setScalar(s); return m; };
+function meter(v, a = 1, title = "NERVE SENSITIVITY", y = 1640) { const g = ov; g.save(); g.globalAlpha = a; g.font = "600 26px Mono"; g.fillStyle = "#ffb8d0"; g.textAlign = "left"; g.fillText(title, 120, y - 18);
+  g.textAlign = "right"; g.fillStyle = "#fff"; g.font = "800 44px Mono"; g.fillText(Math.round(v) + "%", 960, y - 12);
+  for (let i = 0; i < 24; i++) { const on = i / 24 < v / 100; g.fillStyle = on ? `hsl(${330 - i * 6},95%,${55 + i}%)` : "rgba(255,255,255,.1)"; if (on) { g.shadowColor = "#ff3b8a"; g.shadowBlur = 14; } else g.shadowBlur = 0;
+    g.beginPath(); g.roundRect(120 + i * 35.4, y, 28, 40, 6); g.fill(); } g.restore(); }
+
+// ---------------- glass body with vessel network ----------------
+function glassBody(s) {
+  const g = new THREE.Group(); const U = { op: { value: 1 } };
+  const mat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    vertexShader: `varying vec3 vN; varying vec3 vV; void main(){ vec4 mv=modelViewMatrix*vec4(position,1.); vV=-mv.xyz; vN=normalMatrix*normal; gl_Position=projectionMatrix*mv; }`,
+    fragmentShader: `uniform float op; varying vec3 vN; varying vec3 vV; void main(){ float fr=pow(max(1.-abs(dot(normalize(vN),normalize(vV))),0.),2.6); gl_FragColor=vec4(vec3(.35,.75,1.)*(.02+fr*.6)*op,1.); }` });
+  const part = (geo, p, r = [0, 0, 0]) => { const m = new THREE.Mesh(geo, mat); m.position.set(...p); m.rotation.set(...r); g.add(m); };
+  part(new THREE.SphereGeometry(.13, 48, 32), [0, 1.66, 0]); part(new THREE.CapsuleGeometry(.05, .08, 8, 24), [0, 1.5, 0]);
+  const torso = new THREE.CapsuleGeometry(.17, .42, 12, 40); torso.scale(1.25, 1, .72); part(torso, [0, 1.17, 0]);
+  for (const sd of [1, -1]) { part(new THREE.CapsuleGeometry(.05, .3, 8, 24), [sd * .27, 1.24, 0], [0, 0, sd * .12]); part(new THREE.CapsuleGeometry(.042, .28, 8, 24), [sd * .31, .93, .03], [-.1, 0, sd * .05]);
+    part(new THREE.CapsuleGeometry(.075, .4, 8, 24), [sd * .1, .62, 0]); part(new THREE.CapsuleGeometry(.055, .38, 8, 24), [sd * .1, .2, 0]); }
+  // vessels: paths from the heart / gut to every limb and the head
+  reseed(12); const ends = [[0, 1.7, 0], [.33, .78, .04], [-.33, .78, .04], [.1, .02, .04], [-.1, .02, .04], [.2, 1.3, .05], [-.2, 1.3, .05], [0, .92, .1]]; const paths = [];
+  for (let k = 0; k < 26; k++) { const e = ends[k % ends.length]; const start = V(.02, 1.22, .05); const pts = [start]; const end = V(e[0] + (rnd() - .5) * .05, e[1] + (rnd() - .5) * .08, e[2] + (rnd() - .5) * .04);
+    for (let i = 1; i <= 5; i++) { const u = i / 5; pts.push(start.clone().lerp(end, u).add(V((rnd() - .5) * .04, (rnd() - .5) * .04, (rnd() - .5) * .03))); } paths.push(new THREE.CatmullRomCurve3(pts)); }
+  const vU = { t: { value: 0 }, gold: { value: 0 } };
+  const vmat = new THREE.ShaderMaterial({ uniforms: vU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader: `uniform float t,gold; varying vec2 vUv; void main(){ float flow=.5+.5*sin(vUv.x*40.-t*6.); float fill=step(vUv.x,gold);
+      vec3 c=mix(vec3(.9,.15,.2)*.35,vec3(1.,.62,.12)*(.45+.4*flow),fill); gl_FragColor=vec4(c,1.); }` });
+  paths.forEach(c => g.add(new THREE.Mesh(new THREE.TubeGeometry(c, 60, .006, 8), vmat)));
+  const inj = sprite(0xff2a3a, .35, 1); inj.position.set(-.1, .07, .06); g.add(inj); const inj2 = sprite(0xff6a6a, .12, 1); inj2.position.copy(inj.position); g.add(inj2);
+  const stomach = sprite(0xffb020, .18, 0); stomach.position.set(.05, 1.05, .08); g.add(stomach);
+  s.add(g); return { g, U, vU, inj, inj2, stomach };
+}
+const G = await (await fetch("/assets/pdb/GABAA.json")).json();
+const AX = V(...G.pore_axis).normalize(); const QA = new THREE.Quaternion().setFromUnitVectors(AX, V(0, 1, 0));   // pore axis -> +Y
+const PFL = G.atoms.filter(a => a[5] === "PFL" && a[4] === "B"), ABU = G.atoms.filter(a => a[5] === "ABU" && a[4] === "A");
+const toW = (p, sc) => V(...p).applyQuaternion(QA).multiplyScalar(sc);
+// activity meter (cyan->green when high, falls to grey-blue when quiet)
+function ameter(v, a = 1, title = "NEURON ACTIVITY", y = 1640) { const g = ov; g.save(); g.globalAlpha = a; g.font = "600 26px Mono"; g.fillStyle = "#bfefff"; g.textAlign = "left"; g.fillText(title, 120, y - 18);
+  g.textAlign = "right"; g.fillStyle = "#fff"; g.font = "800 44px Mono"; g.fillText(Math.round(v) + "%", 960, y - 12);
+  for (let i = 0; i < 24; i++) { const on = i / 24 < v / 100; g.fillStyle = on ? `hsl(${190 - i * 3},95%,${50 + i}%)` : "rgba(255,255,255,.1)"; if (on) { g.shadowColor = "#3bd8ff"; g.shadowBlur = 14; } else g.shadowBlur = 0;
+    g.beginPath(); g.roundRect(120 + i * 35.4, y, 28, 40, 6); g.fill(); } g.restore(); }
+// ---------------- particle brain: activity flicker, travelling waves, a "dark front", regional nodes ----------------
+function brainCloud(s, { n = 52000 } = {}) {
+  reseed(5); const P = [], R = []; const fold = (x, y, z) => .055 * Math.sin(x * 9 + Math.sin(z * 7) * 2) * Math.sin(z * 8 + Math.sin(y * 6) * 2);
+  for (let i = 0; i < n; i++) { let x, y, z, l; do { x = rnd() * 2 - 1; y = rnd() * 2 - 1; z = rnd() * 2 - 1; l = Math.hypot(x, y, z); } while (l > 1 || l < .1); x /= l; y /= l; z /= l;
+    const r = (1 + fold(x, y, z)) * (i % 5 ? 1 : .6 + rnd() * .35); let py = y * .78 * r; if (py < -.35) py = -.35 + (py + .35) * .5; P.push(x * .72 * r + Math.sign(x) * .05, py, z * r); R.push(rnd()); }
+  const bg = new THREE.BufferGeometry(); bg.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); bg.setAttribute("rr", new THREE.Float32BufferAttribute(R, 1));
+  const U = { t: { value: 0 }, act: { value: 1 }, slow: { value: 0 }, front: { value: 3 }, gold: { value: 0 }, dim: { value: 1 } };
+  const pts = new THREE.Points(bg, new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `attribute float rr; uniform float t,act,slow,front,gold,dim; varying vec3 C;
+      void main(){ vec4 mv=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mv;
+        float spk=smoothstep(.9,1.,fract(rr*37.1+t*(.7+rr*1.3)));                 // fast random firing (awake)
+        float wav=.5+.5*sin(position.z*5.-t*1.6+position.y*2.);                     // slow sweeping waves (sleep)
+        float a=mix(.35+spk*1.6,.45+wav*wav*1.5,slow)*act;
+        float off=smoothstep(front-.25,front+.25,position.z);                       // dark front sweeps front(+z) to back(-z) as front decreases
+        a*=mix(1.,.06,off); a*=dim;
+        C=mix(vec3(.2,.5,1.),vec3(1.,.72,.25),gold)*a; gl_PointSize=(2.1+spk*act*1.6)*(4./-mv.z); }`,
+    fragmentShader: `varying vec3 C; void main(){ float d=length(gl_PointCoord-.5); if(d>.5)discard; gl_FragColor=vec4(C*smoothstep(.5,0.,d),1.); }` }));
+  s.add(pts); return { pts, U };
+}
+// lipid bilayer slab of instanced heads (two leaflets) with a hole for the protein
+function membrane(s, { y0 = 0, half = 1.8, R = 22, hole = 3.4, col = 0x3a6cff, cut = null } = {}) {
+  reseed(31); const geo = new THREE.SphereGeometry(.13, 12, 8); const mat = pharmaMat(col, { rim: .9, rough: .35, clear: .5 }); const pos = [];
+  for (let x = -R; x <= R; x += .34) for (let z = -R; z <= R; z += .34) { const xx = x + (rnd() - .5) * .3, zz = z + (rnd() - .5) * .3; if (Math.hypot(xx, zz) < hole || Math.hypot(xx, zz) > R) continue; if (cut && xx * cut.x + zz * cut.z > -.5) continue; pos.push([xx, zz]); }
+  const im = new THREE.InstancedMesh(geo, mat, pos.length * 2); const m4 = new THREE.Matrix4(); let k = 0;
+  for (const [x, z] of pos) for (const sd of [1, -1]) { m4.makeTranslation(x, y0 + sd * half + Math.sin(x * 1.3 + z) * .05, z); im.setMatrixAt(k++, m4); }
+  s.add(im);
+  const tails = new THREE.Mesh(new THREE.CylinderGeometry(R, R, half * 1.8, 64, 1, true), new THREE.MeshBasicMaterial({ color: 0x0a1430, transparent: true, opacity: .0 })); tails.visible = false;
+  const core = new THREE.Mesh(new THREE.RingGeometry(hole, R, 64), new THREE.MeshBasicMaterial({ color: 0x101c44, side: THREE.DoubleSide, transparent: true, opacity: .55, depthWrite: false })); core.rotation.x = -Math.PI / 2; core.position.y = y0; s.add(core);
+  return im;
+}
+// GABA-A receptor (real 6X3T surface), aligned with its pore along +Y; beta cyan, alpha magenta, gamma violet
+const SC = .1; const SUBCOL = { A: 0x2ec4ff, C: 0x2ec4ff, B: 0xff3d9a, D: 0xff3d9a, E: 0x8a6bff };
+async function receptor(s) { const S = await (await fetch(`/assets/pdb/GABAA_surf.json`)).json(); const g = new THREE.Group(); const inner = new THREE.Group(); inner.quaternion.copy(QA); g.add(inner);
+  for (const ch in S) { const m = S[ch]; const bg = new THREE.BufferGeometry(); bg.setAttribute("position", new THREE.Float32BufferAttribute(m.v, 3)); bg.setAttribute("normal", new THREE.Float32BufferAttribute(m.n, 3)); bg.setIndex(m.f);
+    inner.add(new THREE.Mesh(bg, pharmaMat(SUBCOL[ch], { rim: 1.1 }))); }
+  g.scale.setScalar(SC); s.add(g); return g; }
+// membrane level: the transmembrane domain is the lower part of the pentamer (axial -45..-9 A, propofol sits in it)
+const MEM_Y = -2.7, MEM_H = 1.75;
+const ion = (s, n, col = 0x6dff9a, size = .32) => { const a = []; for (let i = 0; i < n; i++) { const m = sprite(col, size, 1); s.add(m); a.push(m); } return a; };
+const recolor = (m, c, e) => m.children.forEach(ch => { if (ch.material && ch.material.emissive) { ch.material.color.set(c); ch.material.emissive.set(e); } });
+
+const S = {};
+// 0. hook: busy brain, then a dark wave sweeps it out
+S.hook = async () => { const s = new THREE.Scene(); s.background = new THREE.Color(0x03030a); const B = brainCloud(s); dust(s, { n: 500, spread: 10, size: .025 });
+  const C = cues({ not: DUR * .25, sleep: DUR * .75 });
+  return { scene: s, frame(t) { reset(); zoom("×1"); B.U.t.value = t; B.U.front.value = lerp(1.3, -1.3, ease(smooth(C.not - .2, C.not + 1.6, t))); B.pts.rotation.y = -.6 + t * .12;
+    cam(V(lerp(2.9, 2.5, t / DUR), .35, lerp(3.2, 2.8, t / DUR)), V(0, -.05, 0), 42);
+    label("L1", "ANESTHESIA", "cyan", 540, 420, smooth(.15, .45, t)); label("L2", "≠ SLEEP", "red", 540, 1680, smooth(C.sleep - .1, C.sleep + .2, t));
+    return { bloom: 1.2, bloomThreshold: .3, dof: false, vignette: .5, ao: false }; } }; };
+// 1. sleep: slow waves; a noise ring hits and the brain lights up gold (awake)
+S.sleep = async () => { const s = new THREE.Scene(); s.background = new THREE.Color(0x05030f); const B = brainCloud(s); dust(s, { n: 500, spread: 10, col: 0xb0a0ff, size: .025 });
+  const C = cues({ busy: DUR * .25, noise: DUR * .6, wake: DUR * .85 });
+  const rings = []; for (let i = 0; i < 3; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(1, .006, 8, 128), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.2, .95, .45), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+    s.add(r); rings.push(r); }
+  return { scene: s, frame(t) { reset(); zoom("×1"); B.U.t.value = t; const wk = smooth(C.wake - .3, C.wake + .25, t); B.U.slow.value = 1 - wk; B.U.gold.value = wk; B.U.act.value = 1 - wk * .25;
+    B.pts.rotation.y = -.4 + t * .06; B.U.t.value = t * (1 + wk);
+    rings.forEach((r, i) => { const u = clamp((t - C.noise - i * .22) / 1.0); r.scale.setScalar(lerp(1.5, .9, ease(u))); r.lookAt(st.camera.position); r.material.opacity = u > 0 && u < 1 ? Math.sin(u * Math.PI) * .55 : 0; });
+    cam(V(lerp(2.6, 2.9, t / DUR), .3, lerp(3.4, 3.0, t / DUR)), V(.2, -.05, 0), 44);
+    label("L1", "ASLEEP: BRAIN BUSY", "cyan", 540, 420, smooth(C.busy - .3, C.busy, t) * (1 - wk)); label("L2", "NOISE", "gold", 540, 540, smooth(C.noise, C.noise + .2, t) * (1 - wk));
+    label("L3", "AWAKE", "gold", 540, 1680, wk);
+    return { bloom: lerp(1.2, .8, wk), bloomThreshold: .3, dof: false, vignette: .5, ao: false, flash: .12 * smooth(C.wake - .05, C.wake, t) * (1 - smooth(C.wake, C.wake + .3, t)) }; } }; };
+// 2. surgery: glass body, scalpel line glows, the brain stays dark
+S.surgery = async () => { const s = new THREE.Scene(); s.background = new THREE.Color(0x020812); dust(s, { n: 500, spread: 8, size: .02 });
+  const B = glassBody(s); const C = cues({ cut: DUR * .5, nothing: DUR * .8 });
+  B.inj.visible = B.inj2.visible = false; B.stomach.visible = false;
+  const cutC = new THREE.CatmullRomCurve3([V(-.07, 1.28, .135), V(-.03, 1.15, .145), V(.0, 1.02, .14), V(.03, .9, .125)]);
+  const cU = { u: { value: 0 } }; const cutM = new THREE.Mesh(new THREE.TubeGeometry(cutC, 60, .006, 8), new THREE.ShaderMaterial({ uniforms: cU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader: `uniform float u; varying vec2 vUv; void main(){ float on=step(vUv.x,u); gl_FragColor=vec4(vec3(1.,.25,.3)*1.6*on,1.); }` })); B.g.add(cutM);
+  const tip = sprite(0xffe0e0, .09, 0); B.g.add(tip); const head = sprite(0x2a4cff, .32, .25); head.position.set(0, 1.68, 0); B.g.add(head);
+  return { scene: s, frame(t) { reset(); zoom("×1"); B.vU.t.value = t * .3; B.vU.gold.value = 0; B.g.rotation.y = -.25 + t * .05;
+    const u = ease(smooth(C.cut - .2, C.cut + 1, t)); cU.u.value = u; tip.position.copy(cutC.getPointAt(clamp(u, .001, 1))); tip.material.opacity = u > 0 && u < 1 ? 1 : 0;
+    head.material.opacity = .22 + .03 * Math.sin(t * 1.5);
+    cam(V(lerp(1.0, .85, t / DUR), 1.3, lerp(2.4, 2.1, t / DUR)), V(0, 1.25, 0), 40);
+    label("L1", "UNDER ANESTHESIA", "cyan", 540, 420, smooth(.1, .4, t)); label("L2", "NO RESPONSE", "red", 540, 1680, smooth(C.nothing, C.nothing + .25, t));
+    ameter(lerp(8, 6, t / DUR), smooth(.2, .5, t) * (1 - smooth(C.nothing - .3, C.nothing, t)), "BRAIN RESPONSE");
+    return { bloom: .9, bloomThreshold: .5, dof: false, vignette: .5, ao: false }; } }; };
+// 3. receptor: real GABA-A pentamer in the membrane, slow orbit; propofol drifts in the membrane
+S.receptor = async () => { const s = new THREE.Scene(); s.background = new THREE.Color(0x030512); s.fog = new THREE.FogExp2(0x060a1c, .022); lights(s, { k: 3.2 });
+  const C = cues({ propofol: DUR * .25, switch: DUR * .5, gaba: DUR * .8 }); const R = await receptor(s); membrane(s, { y0: MEM_Y, half: MEM_H });
+  const pf = []; reseed(2); for (let i = 0; i < 6; i++) { const m = ballStick(PFL, { scale: SC * 1.9, glow: 0xffb020, emissive: 2.2 }); m.userData.p = V((rnd() - .5) * 14, MEM_Y + (rnd() - .5) * 1.2, (rnd() - .5) * 8 + 3); s.add(m); pf.push(m); }
+  dust(s, { n: 700, spread: 40, col: 0x9fb8ff, size: .05 });
+  return { scene: s, frame(t) { reset(); zoom("×2,000,000"); R.rotation.y = t * .15;
+    pf.forEach((m, i) => { m.position.copy(m.userData.p).add(V(Math.sin(t * .6 + i) * .4, 0, Math.cos(t * .5 + i) * .3)); m.rotation.set(t + i, t * .7, i); m.visible = t > C.propofol - .3; m.scale.setScalar(SC * 1.9 * smooth(C.propofol - .3, C.propofol + .3, t)); });
+    const a = .5 + t * .06; const camP = V(Math.sin(a) * lerp(30, 26, ease(t / DUR)), lerp(6, 4, t / DUR), Math.cos(a) * lerp(30, 26, ease(t / DUR))); cam(camP, V(0, -.6, 0), 42);
+    label("L1", "PROPOFOL", "gold", 540, 400, smooth(C.propofol, C.propofol + .3, t)); label("L2", "GABA-A RECEPTOR<small>PDB 6X3T</small>", "cyan", 540, 1690, smooth(C.switch - .2, C.switch + .2, t));
+    return { bloom: .8, bloomThreshold: .6, focus: camP.length(), aperture: .0012, maxblur: .006, vignette: .5 }; } }; };
+// 4/5. top view down the pore (normal: GABA opens it briefly) / side x-ray (propofol holds it open)
+S.normal = async () => { const s = new THREE.Scene(); s.background = new THREE.Color(0x030512); lights(s, { k: 3.2 });
+  const C = cues({ calm: DUR * .35, split: DUR * .7 }); const R = await receptor(s); membrane(s, { y0: MEM_Y, half: MEM_H });
+  const gs = Object.values(G.gaba_sites).map(p => { const w = toW(p, SC); return w.add(V(w.x, 0, w.z).normalize().multiplyScalar(.5)).add(V(0, .8, 0)); }); const gm = gs.map(() => { const m = ballStick(ABU, { scale: SC * 3.2, glow: 0x60ff90, emissive: 2.4 }); m.userData.glow.scale.setScalar(6); recolor(m, 0x80ffb0, 0x40ff80); s.add(m); return m; });
+  const pore = sprite(0x6dff9a, 3, 0); pore.position.set(0, 6, 0); s.add(pore); const cl = ion(s, 18, 0x6dff9a, .55);
+  dust(s, { n: 700, spread: 40, col: 0x9fb8ff, size: .05 });
+  return { scene: s, frame(t) { reset(); zoom("×2,000,000");
+    const bind = ease(smooth(.1, C.calm, t)); const open = smooth(C.calm, C.calm + .3, t) * (1 - smooth(C.split, C.split + .4, t));
+    gm.forEach((m, i) => { const p = gs[i]; m.position.copy(p).add(V(p.x * 1.6, 6, p.z * 1.6).multiplyScalar(1 - bind)); m.rotation.set(t * (1 - bind) * 2, t * (1 - bind), 0); });
+    pore.material.opacity = open; pore.scale.setScalar(2 + 2 * open);
+    cl.forEach((m, i) => { const u = ((t * .7 + i / cl.length) % 1); const r = (1 - u) * 1.6; const a = i * 2.4 + t; m.position.set(Math.cos(a) * r, lerp(9, -3, u), Math.sin(a) * r); m.material.opacity = open * smooth(0, .15, u) * (1 - smooth(.8, 1, u)); });
+    const camP = V(.6, lerp(25, 21, ease(t / DUR)), 4.5); cam(camP, V(0, 0, 0), 42);
+    ameter(70 - 22 * open + 3 * Math.sin(t * 7), smooth(.1, .4, t));
+    label("L1", "GABA", "green", 540, 400, smooth(.3, .6, t)); label("L2", "OPEN... CLOSED", "cyan", 540, 520, smooth(C.split, C.split + .2, t));
+    return { bloom: .9, bloomThreshold: .55, focus: camP.length() - 4, aperture: .001, maxblur: .005, vignette: .5 }; } }; };
+S.propofol = async () => { const s = new THREE.Scene(); s.background = new THREE.Color(0x030512); lights(s, { k: 3.4 });
+  const C = cues({ wedges: DUR * .15, chloride: DUR * .45, quiet: DUR * .8 }); const R = await receptor(s);
+  const site = toW(G.propofol_sites.B, SC); const rdir = V(site.x, 0, site.z).normalize(); const poreP = V(0, site.y, 0); membrane(s, { y0: MEM_Y, half: MEM_H, cut: rdir });
+  const XR = xrayWindow(R, { radius: 1.5, rimCol: 0x6dff9a });
+  const pf = ballStick(PFL, { scale: SC * 2.2, glow: 0xffb020, emissive: 2.6 }); pf.userData.glow.scale.setScalar(3.5); s.add(pf);
+  const shade = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: 0x000000, transparent: true, opacity: 0, depthWrite: false, depthTest: true })); shade.scale.setScalar(4.2); s.add(shade);
+  const lock = sprite(0xffe0a0, 1.6, 0); lock.position.copy(site); s.add(lock); const cl = ion(s, 30, 0x6dff9a, .5);
+  dust(s, { n: 700, spread: 40, col: 0x9fb8ff, size: .05 });
+  return { scene: s, frame(t) { reset(); zoom("×2,000,000");
+    const u = ease(smooth(0, C.wedges + .4, t)); pf.position.copy(site).addScaledVector(rdir, lerp(6, 0, u)).add(V(0, lerp(1.5, 0, u), 0)); pf.rotation.set((1 - u) * t * 1.4, (1 - u) * t, 0);
+    lock.material.opacity = .9 * smooth(C.wedges + .3, C.wedges + .45, t) * (1 - .6 * smooth(C.wedges + .6, C.wedges + 1.5, t));
+    const flow = smooth(C.chloride - .5, C.chloride + .2, t); const rate = .5 + .4 * flow;
+    cl.forEach((m, i) => { const k = ((t * rate + i / cl.length) % 1); m.position.set(Math.sin(i * 3.1 + t) * .18, lerp(7, -7, k), Math.cos(i * 2.3 + t) * .18); m.material.opacity = flow * smooth(0, .1, k) * (1 - smooth(.9, 1, k)); });
+    const camDir = rdir.clone().applyAxisAngle(V(0, 1, 0), .75).add(V(0, .15, 0)).normalize(); const camP = poreP.clone().addScaledVector(camDir, lerp(30, 24, ease(t / DUR)));
+    cam(camP, poreP.clone().add(V(0, -.3, 0)).lerp(site, .25), 42);
+    const xon = t > C.chloride - .6 ? 1 : 0; XR.update(st.camera, poreP, xon); shade.position.copy(poreP).addScaledVector(camDir, -1.2); shade.material.opacity = .85 * xon;
+    const act = lerp(70, 6, easeOut(smooth(C.chloride, C.quiet + .4, t)));
+    ameter(act + 2 * Math.sin(t * 6) * (act / 70), smooth(.2, .5, t));
+    label("L1", "PROPOFOL", "gold", 540, 400, smooth(.1, .4, t)); label("L2", "HELD OPEN", "gold", 540, 520, smooth(C.wedges + .4, C.wedges + .7, t));
+    label("L3", "CHLORIDE FLOODS IN", "green", 540, 1180, smooth(C.chloride, C.chloride + .3, t) * (1 - smooth(C.quiet - .2, C.quiet, t)));
+    return { bloom: .85, bloomThreshold: .55, focus: camP.distanceTo(poreP), aperture: .0012, maxblur: .006, vignette: .5 }; } }; };
+// 6. network: brain regions linked by signal lines; the links drop out one by one
+S.network = async () => { const s = new THREE.Scene(); s.background = new THREE.Color(0x03030a); const B = brainCloud(s, { n: 40000 }); dust(s, { n: 400, spread: 10, size: .025 });
+  const C = cues({ billions: DUR * .1, talking: DUR * .65 });
+  const nodes = [[.45, .35, .65], [-.45, .35, .65], [.6, .2, -.1], [-.6, .2, -.1], [.35, .5, -.6], [-.35, .5, -.6], [.5, -.15, .35], [-.5, -.15, .35], [0, -.1, 0], [0, .25, -.85]].map(p => V(...p));
+  const ns = nodes.map(p => { const m = sprite(0x9fd8ff, .22, 1); m.position.copy(p); B.pts.add(m); return m; });
+  const links = []; const LU = []; reseed(77);
+  for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) { if (nodes[i].distanceTo(nodes[j]) > 1.25) continue;
+    const mid = nodes[i].clone().add(nodes[j]).multiplyScalar(.5).multiplyScalar(1.25); const c = new THREE.QuadraticBezierCurve3(nodes[i], mid, nodes[j]);
+    const U = { t: { value: 0 }, on: { value: 1 }, ph: { value: rnd() } }; LU.push(U);
+    const m = new THREE.Mesh(new THREE.TubeGeometry(c, 40, .007, 6), new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+      fragmentShader: `uniform float t,on,ph; varying vec2 vUv; void main(){ float p=fract(t*.8+ph); float d=(vUv.x-p)*12.; float pulse=exp(-d*d);
+        gl_FragColor=vec4(vec3(.35,.8,1.)*(.25+pulse*2.)*on,1.); }` })); B.pts.add(m); links.push(m); }
+  const order = LU.map((_, i) => i).sort((a, b) => Math.sin(a * 12.9) - Math.sin(b * 12.9));
+  return { scene: s, frame(t) { reset(); zoom("×1"); B.U.t.value = t; B.pts.rotation.y = -.5 + t * .1;
+    const off = smooth(C.talking - .6, C.talking + 1.6, t); B.U.act.value = lerp(1, .5, smooth(C.billions, C.billions + 1.5, t)); B.U.dim.value = lerp(1, .35, off);
+    order.forEach((k, r) => { LU[k].t.value = t; LU[k].on.value = 1 - smooth(r / order.length, r / order.length + .12, off * 1.1); });
+    ns.forEach((m, i) => m.material.opacity = lerp(1, .15, smooth(i / ns.length, i / ns.length + .2, off * 1.1)) * (.85 + .15 * Math.sin(t * 5 + i)));
+    cam(V(lerp(2.7, 2.4, t / DUR), .45, lerp(3.0, 2.7, t / DUR)), V(0, 0, 0), 42);
+    label("L1", "BRAIN NETWORKS", "cyan", 540, 420, smooth(.1, .4, t) * (1 - off)); label("L2", "DISCONNECTED", "red", 540, 1680, smooth(C.talking + .3, C.talking + .6, t));
+    return { bloom: 1.1, bloomThreshold: .3, dof: false, vignette: .5, ao: false }; } }; };
+// 7. gap: hypnogram of normal sleep (cycles) vs anesthesia (flat gap) over a dim brain
+S.gap = async () => { const s = new THREE.Scene(); s.background = new THREE.Color(0x03030a); const B = brainCloud(s, { n: 30000 }); B.U.act.value = .55; B.U.slow.value = 1;
+  const C = cues({ cycles: DUR * .15, time: DUR * .45, gap: DUR * .8 });
+  // sleep stage curve: 0 awake .. 4 deep; ~4 cycles over a night
+  const stage = x => { const c = (x * 4.2) % 1; const deep = 1 - x * .5; return c < .2 ? 1 + 3 * deep * (c / .2) : c < .55 ? 1 + 3 * deep : c < .8 ? 1 + 3 * deep * (1 - (c - .55) / .25) : .4; };
+  function chart(y, title, col, draw, fn, a) { const g = ov; g.save(); g.globalAlpha = a; const x0 = 120, x1 = 960, h = 190;
+    g.font = "600 26px Mono"; g.fillStyle = col; g.textAlign = "left"; g.fillText(title, x0, y - 22);
+    g.strokeStyle = "rgba(255,255,255,.15)"; g.lineWidth = 2; for (let k = 0; k <= 4; k++) { g.beginPath(); g.moveTo(x0, y + k * h / 4); g.lineTo(x1, y + k * h / 4); g.stroke(); }
+    g.font = "600 18px Mono"; g.fillStyle = "rgba(255,255,255,.5)"; g.textAlign = "right"; g.fillText("AWAKE", x0 - 10, y + 6); g.fillText("DEEP", x0 - 10, y + h + 6);
+    g.strokeStyle = col; g.lineWidth = 6; g.shadowColor = col; g.shadowBlur = 16; g.beginPath();
+    for (let i = 0; i <= 300 * draw; i++) { const x = i / 300; const v = fn(x); const px = x0 + (x1 - x0) * x, py = y + h * v / 4; i ? g.lineTo(px, py) : g.moveTo(px, py); } g.stroke(); g.restore(); }
+  return { scene: s, frame(t) { reset(); zoom("×1"); B.U.t.value = t; B.pts.rotation.y = -.5 + t * .08;
+    chart(250, "SLEEP: CYCLES ALL NIGHT", "#7fe3ff", ease(smooth(.1, C.time, t)), stage, smooth(0, .3, t));
+    const dg = ease(smooth(C.time - .3, C.gap + .3, t));
+    chart(1640, "ANESTHESIA", "#ff8a8a", dg, x => x < .06 ? 4 * x / .06 : x > .94 ? 4 * (1 - x) / .06 : 4, smooth(C.time - .4, C.time, t));
+    const g = ov; g.save(); g.globalAlpha = smooth(C.gap, C.gap + .3, t); g.font = "800 64px Bricolage"; g.fillStyle = "#ffd0d0"; g.textAlign = "center"; g.shadowColor = "#ff4040"; g.shadowBlur = 24; g.fillText("NO TIME. JUST A GAP.", 540, 1250); g.restore();
+    cam(V(2.6, .4, 3.0), V(0, -.05, 0), 44); B.U.dim.value = lerp(1, .4, smooth(C.time, C.gap, t));
+    return { bloom: 1.0, bloomThreshold: .3, dof: false, vignette: .5, ao: false }; } }; };
+// 8. end: dark brain, faint slow pulse; loops back to the hook
+S.end = async () => { const s = new THREE.Scene(); s.background = new THREE.Color(0x020208); const B = brainCloud(s); B.U.slow.value = 1; B.U.act.value = .5;
+  const C = cues({ coma: DUR * .45, sleep: DUR * .8 });
+  return { scene: s, frame(t) { reset(); zoom("×1"); B.U.t.value = t * .5; B.pts.rotation.y = -.6 + t * .1; B.U.dim.value = .7 + .25 * Math.sin(t * 2.2);
+    cam(V(lerp(2.7, 2.9, t / DUR), .35, lerp(3.0, 3.2, t / DUR)), V(0, -.05, 0), 42);
+    label("L1", "REVERSIBLE COMA", "red", 540, 420, smooth(C.coma - .1, C.coma + .2, t)); label("L2", "NOT SLEEP", "cyan", 540, 1680, smooth(C.sleep - .1, C.sleep + .2, t));
+    return { bloom: 1.1, bloomThreshold: .3, dof: false, vignette: .55, ao: false }; } }; };
+
+const scene = await S[SEG]();
+window.renderAt = t => { ov.clearRect(0, 0, 1080, 1920); const look = scene.frame(t); st.render(scene.scene, t, look); };
+window.DURATION = DUR;
+await document.fonts.ready; window.renderAt(0); window.READY = true;
+</script></body></html>
