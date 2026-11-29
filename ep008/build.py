@@ -1,15 +1,16 @@
 # EP008 "Why you cant tickle yourself": pick best voice takes -> plan -> render 3D segments -> score -> captions -> full + short cut.
 import sys, json, subprocess, os, re, numpy as np, soundfile as sf
-D = "/home/user/ep008"; SS = "/home/user/sim-studio"; SR = 48000; FPS = 30
-sh = lambda c: subprocess.run(c, shell=True, check=True); step = sys.argv[1]
-LINES = json.load(open(f"{D}/vo/lines.json"))
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE))
+from studio_config import ep, out_path, sh, render, use_clipper
+D = ep("ep008"); SR = 48000; FPS = 30; step = sys.argv[1]
+LINES = json.load(open(f"{HERE}/lines.json", encoding="utf-8"))
 def load(p):
     a, sr = sf.read(p); a = a if a.ndim == 1 else a.mean(1); a = np.interp(np.arange(int(len(a) * SR / sr)) * sr / SR, np.arange(len(a)), a)
     nz = np.where(np.abs(a) > .015)[0]; return a[max(nz[0] - 5760, 0):nz[-1] + 1200]
 norm = lambda s: re.sub(r"[^a-z0-9 ]", " ", s.lower().replace("min-its", "minutes").replace("minnit", "minute").replace("min-it", "minute")).split()
 NUM = {"8": "eight", "20": "twenty", "30": "thirty", "18": "eighteen", "70": "seventy", "1": "one"}
 if step == "pick":
-    sys.path.insert(0, "/home/user/clipper"); import clipper, difflib
+    use_clipper(); import clipper, difflib
     pick = {}
     for i, (txt, ex) in enumerate(LINES):
         best = None
@@ -52,12 +53,12 @@ def clean_ass(words, TC, path):   # cinematic captions: short white phrases, no 
         s0 = ch[0]["s"]; e0 = min(ch[-1]["e"] + .25, chunks[i + 1][0]["s"] if i + 1 < len(chunks) else TC)
         txt = " ".join(x["w"] for x in ch).rstrip(",")
         ev.append(f"Dialogue: 0,{fmt(s0)},{fmt(e0)},C,,0,0,0,,{{\\fad(60,60)}}{txt}")
-    open(path, "w").write(head + "\n".join(ev) + "\n")
+    open(path, "w", encoding="utf-8").write(head + "\n".join(ev) + "\n")   # libass expects UTF-8 (Windows default is cp1252)
 if step == "render":
     os.makedirs(f"{D}/seg", exist_ok=True); only = sys.argv[2:]
     for k, (a, b, n, li) in enumerate(SHOTS):
         if only and str(k) not in only: continue
-        d = round(b - a, 3); sh(f'cd {SS} && node render.js "sims/ep008.html?seg={n}&dur={d}" {D}/seg/{k:02d}.mp4 {FPS} > /dev/null'); print("seg", k, n, d, flush=True)
+        d = round(b - a, 3); render(f"sims/ep008.html?seg={n}&dur={d}", f"{D}/seg/{k:02d}.mp4", FPS); print("seg", k, n, d, flush=True)
 if step == "final":
     cut = sys.argv[2] if len(sys.argv) > 2 else "full"
     DROP = []
@@ -73,7 +74,7 @@ if step == "final":
         s0, s1 = int(a * SR), int(b * SR); n = s1 - s0; outv[int(o * SR):int(o * SR) + n] = vo[s0:s1][:max(0, N - int(o * SR))]; outm[int(o * SR):int(o * SR) + n] = mu[s0:s1][:max(0, N - int(o * SR))]
     env = np.convolve(np.abs(outv), np.ones(4800) / 4800, "same"); env = np.clip(env / (env.max() * .25), 0, 1); env = np.convolve(env, np.ones(9600) / 9600, "same")
     mix = outm * .6 * (1 - .5 * env) + outv; mix = np.tanh(mix * 1.1); mix *= .95 / np.abs(mix).max(); sf.write(f"{D}/mix_{cut}.wav", mix, SR)
-    sys.path.insert(0, "/home/user/clipper"); import clipper
+    use_clipper(); import clipper
     words = json.load(open(f"{D}/words.json")); W2 = []
     for w in words:
         for a, b, o in segs:
@@ -82,6 +83,7 @@ if step == "final":
     if style == "clean": clean_ass(W2, TC, f"{D}/cap_{cut}.ass")
     else: clipper.write_ass(W2, {"start": 0, "end": TC}, f"{D}/cap_{cut}.ass", "")
     ass = "\n".join(l for l in open(f"{D}/cap_{cut}.ass").read().split("\n") if ",Hook," not in l) + "\n"; open(f"{D}/cap_{cut}.ass", "w").write(ass)
-    out = f"/home/user/clip-pipeline/EP008_tickle_{style}.mp4"
-    sh(f"ffmpeg -v error -y -i {D}/video_{cut}.mp4 -i {D}/mix_{cut}.wav -vf \"ass={D}/cap_{cut}.ass\" -c:v libx264 -preset medium -crf 20 -maxrate 9M -bufsize 18M -pix_fmt yuv420p -af loudnorm=I=-14:TP=-1.5 -c:a aac -b:a 192k -shortest -movflags +faststart {out}")
+    out = out_path(f"EP008_tickle_{style}.mp4")
+    # cwd=D so the ass filter gets a bare filename (a "C:" drive colon breaks ffmpeg filter parsing)
+    sh(f"ffmpeg -v error -y -i video_{cut}.mp4 -i mix_{cut}.wav -vf \"ass=cap_{cut}.ass\" -c:v libx264 -preset medium -crf 20 -maxrate 9M -bufsize 18M -pix_fmt yuv420p -af loudnorm=I=-14:TP=-1.5 -c:a aac -b:a 192k -shortest -movflags +faststart {out}", cwd=D)
     print("FINAL", cut, round(TC, 2), out)

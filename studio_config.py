@@ -4,7 +4,8 @@ Defaults are relative to the folder that holds this repo (C:\\InsideScience on t
   ROOT/studio      this repo (sim-studio, clipper, epNNN scripts)
   ROOT/work/epNNN  per-episode working data: vo/*.wav, seg/, plan.json, words.json, clips/
   ROOT/renders     finished uploads
-Override with env vars STUDIO_ROOT, STUDIO_WORK, STUDIO_OUT, STUDIO_DEVICE.
+  ROOT/samples     VSCO-2 CE orchestra samples (see sim-studio/audio/README.md)
+Override with env vars STUDIO_ROOT, STUDIO_WORK, STUDIO_OUT, STUDIO_DEVICE, SAMPLES.
 """
 import os, subprocess, tempfile
 from pathlib import Path
@@ -15,6 +16,7 @@ SIM_STUDIO = REPO / "sim-studio"
 CLIPPER = REPO / "clipper"
 WORK = Path(os.environ.get("STUDIO_WORK", ROOT / "work"))
 OUT = Path(os.environ.get("STUDIO_OUT", ROOT / "renders"))
+SAMPLES = Path(os.environ.get("SAMPLES", ROOT / "samples"))
 TMP = Path(tempfile.gettempdir())
 DEVICE = os.environ.get("STUDIO_DEVICE", "cuda")   # Chatterbox device: "cuda" or "cpu"
 
@@ -37,6 +39,12 @@ def render(page, out, fps=30):
     subprocess.run(["node", "render.js", page, str(out), str(fps)], cwd=SIM_STUDIO, check=True, stdout=subprocess.DEVNULL)
 
 
-def use_clipper():
+def _use(d):
     import sys
-    if str(CLIPPER) not in sys.path: sys.path.insert(0, str(CLIPPER))
+    if str(d) not in sys.path: sys.path.insert(0, str(d))
+
+
+def use_clipper(): _use(CLIPPER)
+
+
+def use_orchestra(): _use(SIM_STUDIO / "audio")

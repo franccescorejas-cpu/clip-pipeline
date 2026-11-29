@@ -1,6 +1,7 @@
 # Sample-based orchestra (VSCO-2 Community Edition, CC0): load recorded notes, pitch-map, envelope, hall reverb.
-import os, re, glob, numpy as np, soundfile as sf
-SR = 48000; ROOT = os.environ.get("SAMPLES", "/home/user/samples")
+import os, re, sys, glob, numpy as np, soundfile as sf
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))); from studio_config import SAMPLES
+SR = 48000; ROOT = SAMPLES.as_posix()   # $SAMPLES, else <root>/samples
 NOTE = {"C": 0, "C#": 1, "D": 2, "D#": 3, "E": 4, "F": 5, "F#": 6, "G": 7, "G#": 8, "A": 9, "A#": 10, "B": 11}
 def midi(name):
     m = re.match(r"([A-G]#?)(-?\d)", name); return 12 * (int(m.group(2)) + 1) + NOTE[m.group(1)]

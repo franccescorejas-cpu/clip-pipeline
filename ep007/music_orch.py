@@ -1,8 +1,9 @@
 # EP007 score with recorded orchestra (VSCO-2 CE): warm strings -> vanish hit -> tremolo countdown + piano pulse + ticks
 # -> blackout bass drum + cello drone -> glock/harp ice -> warm major strings + harp at the vent -> ticks return.
-import sys, json, numpy as np, soundfile as sf
-sys.path.insert(0, "/home/user/repo/sim-studio/audio"); import orchestra as O
-SR = O.SR; P = json.load(open("/home/user/ep007/plan.json")); L, T = P["lines"], P["T"]; st = lambda i: 0 if i == 0 else L[i][0]
+import os, sys, json, numpy as np, soundfile as sf
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); from studio_config import ep, use_orchestra
+use_orchestra(); import orchestra as O
+D = ep("ep007"); SR = O.SR; P = json.load(open(f"{D}/plan.json")); L, T = P["lines"], P["T"]; st = lambda i: 0 if i == 0 else L[i][0]
 CV = .9; CE = st(4) + (st(5) - st(4)) * .22
 S = O.Score(T); rng = np.random.default_rng(7)
 def lp(x, a):
@@ -46,4 +47,4 @@ for k, at in enumerate(np.arange(st(11), st(13), .19)):
 # 7. ticks return (loop to the hook) over low tremolo
 S.play("trem", [A3_, C4], st(13), T - st(13), .3, att=.4, rel=.3)
 for k, at in enumerate(np.arange(st(13) + .2, T - .2, .5)): S.put(tick(2400 if k % 2 else 1800, .6), at, 1, .1)
-out = S.render(2.8); out = np.tanh(out * 1.4); out *= .9 / np.abs(out).max(); sf.write("/home/user/ep007/music.wav", out, SR); print("orch score", round(T, 2))
+out = S.render(2.8); out = np.tanh(out * 1.4); out *= .9 / np.abs(out).max(); sf.write(f"{D}/music.wav", out, SR); print("orch score", round(T, 2))
