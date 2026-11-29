@@ -1,0 +1,207 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>EP008 Tickle</title>
+<style>
+@font-face{font-family:Bricolage;src:url(/node_modules/@fontsource/bricolage-grotesque/files/bricolage-grotesque-latin-800-normal.woff2) format("woff2");font-weight:800}
+@font-face{font-family:Mono;src:url(/node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-800-normal.woff2) format("woff2");font-weight:800}
+@font-face{font-family:Mono;src:url(/node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-600-normal.woff2) format("woff2");font-weight:600}
+html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:#000}
+#stage{position:absolute;inset:0}
+.lab{position:absolute;font:800 46px Bricolage,sans-serif;color:#fff;white-space:nowrap;transform:translate(-50%,-50%);letter-spacing:.02em;padding:8px 22px;border-radius:14px;opacity:0}
+.lab small{display:block;font:600 22px Mono,monospace;letter-spacing:.2em;text-align:center;opacity:.85}
+.gold{color:#ffd27a;border:3px solid rgba(255,190,80,.85);background:rgba(60,35,0,.45);text-shadow:0 0 18px rgba(255,180,60,.9);box-shadow:0 0 30px rgba(255,170,40,.35)}
+.cyan{color:#dff8ff;border:3px solid rgba(127,227,255,.85);background:rgba(0,40,60,.45);text-shadow:0 0 18px rgba(127,227,255,.9);box-shadow:0 0 30px rgba(127,227,255,.3)}
+.red{color:#ffd0d0;border:3px solid rgba(255,90,90,.9);background:rgba(70,0,0,.5);text-shadow:0 0 18px rgba(255,80,80,.9);box-shadow:0 0 30px rgba(255,60,60,.35)}
+canvas#ov{position:absolute;inset:0}
+</style></head><body>
+<div id="stage"></div><canvas id="ov" width="1080" height="1920"></canvas>
+<div class="lab" id="L1"></div><div class="lab" id="L2"></div><div class="lab" id="L3"></div>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { createStage, smooth, ease, easeOut, lerp, rnd, reseed, glowTexture, clamp } from "/engine/core.js";
+const Q = new URLSearchParams(location.search); const SEG = Q.get("seg"); const DUR = +Q.get("dur");
+const st = createStage(document.getElementById("stage")); const ov = document.getElementById("ov").getContext("2d");
+const $ = id => document.getElementById(id); const GLOW = glowTexture(); const V = (x, y, z) => new THREE.Vector3(x, y, z);
+function sprite(col, s, op = 1) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false })); m.scale.setScalar(s); return m; }
+function label(id, html, cls, x, y, a) { const e = $(id); e.className = "lab " + cls; e.innerHTML = html; e.style.left = x + "px"; e.style.top = y + "px"; e.style.opacity = a; e.style.transform = `translate(-50%,-50%) scale(${.9 + .1 * a})`; }
+function reset() { for (const i of ["L1", "L2", "L3"]) $(i).style.opacity = 0; ov.clearRect(0, 0, 1080, 1920); }
+const proj = (v) => { const p = v.clone().project(st.camera); return [(p.x + 1) / 2 * 1080, (1 - p.y) / 2 * 1920]; };
+function camLook(pos, tgt, fov = 40) { st.camera.position.set(...pos); st.camera.lookAt(...tgt); st.camera.fov = fov; st.camera.updateProjectionMatrix(); st.camera.updateMatrixWorld(); }
+function floorGrid(s, col = 0x2a6a8a) { const g = new THREE.GridHelper(30, 60, col, col); g.material.transparent = true; g.material.opacity = .25; s.add(g);
+  const disc = sprite(0x3fa8ff, 2.6, .25); disc.position.set(0, .02, 0); s.add(disc); return g; }
+function dust(s, n = 700, spread = 14, col = 0x6fb8ff) { reseed(4); const g = new THREE.BufferGeometry(); const p = []; for (let i = 0; i < n; i++) p.push((rnd() - .5) * spread, rnd() * 5, (rnd() - .5) * spread);
+  g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); s.add(new THREE.Points(g, new THREE.PointsMaterial({ color: col, size: .02, map: GLOW, transparent: true, opacity: .6, depthWrite: false, blending: THREE.AdditiveBlending }))); }
+
+// ================= hologram human: particles skinned to a bone hierarchy =================
+function hologram(color = 0x48d8ff, seedN = 1) {
+  const root = new THREE.Object3D(); const B = {}; const parts = [];
+  const bone = (name, parent, pos) => { const o = new THREE.Object3D(); o.position.set(...pos); (parent ? B[parent] : root).add(o); B[name] = o; return o; };
+  bone("hips", null, [0, 1.0, 0]); bone("spine", "hips", [0, .02, 0]); bone("neck", "spine", [0, .56, 0]);
+  for (const sd of [1, -1]) { const S = sd > 0 ? "L" : "R";
+    bone("sh" + S, "spine", [sd * .2, .47, 0]); bone("el" + S, "sh" + S, [0, -.29, 0]); bone("wr" + S, "el" + S, [0, -.26, 0]);
+    bone("hip" + S, "hips", [sd * .1, -.02, 0]); bone("kn" + S, "hip" + S, [0, -.45, 0]); }
+  // parts: [bone, kind, params]  capsules along local -Y (limbs) or +Y (torso)
+  const cap = (b, y0, y1, r, sx = 1, sz = 1, w = 1) => parts.push({ b, y0, y1, r, sx, sz, w });
+  cap("spine", .02, .5, .15, 1.25, .75, 1.6); cap("hips", -.08, .08, .15, 1.2, .8, .6); cap("neck", 0, .08, .05, 1, 1, .2);
+  parts.push({ b: "neck", head: true, w: 1.0 });
+  for (const S of ["L", "R"]) { cap("sh" + S, 0, -.29, .052, 1, 1, .5); cap("el" + S, 0, -.26, .043, 1, 1, .4); parts.push({ b: "wr" + S, hand: true, w: .35 });
+    cap("hip" + S, 0, -.45, .075, 1, 1, .8); cap("kn" + S, 0, -.45, .057, 1, 1, .65); parts.push({ b: "kn" + S, foot: true, w: .25 }); }
+  const names = [...new Set(parts.map(p => p.b))]; const bi = Object.fromEntries(names.map((n, i) => [n, i]));
+  reseed(seedN * 31); const pos = [], bidx = [], sd = [], tag = []; const TOT = 30000; const wsum = parts.reduce((a, p) => a + p.w, 0);
+  for (const p of parts) { const n = Math.round(TOT * p.w / wsum);
+    for (let i = 0; i < n; i++) { let x, y, z, tg = 0;
+      if (p.head) { let v = V(rnd() - .5, rnd() - .5, rnd() - .5).normalize(); x = v.x * .1; y = .2 + v.y * .125; z = v.z * .11 + (v.z > .3 && Math.abs(v.y) < .3 ? .01 : 0); }
+      else if (p.hand) { const f = rnd(); if (f < .55) { x = (rnd() - .5) * .08; y = -.02 - rnd() * .09; z = (rnd() - .5) * .03; } else { const k = Math.floor(rnd() * 4); x = -.03 + k * .02; y = -.11 - rnd() * .07; z = (rnd() - .5) * .016; tg = 2; } }
+      else if (p.foot) { x = (rnd() - .5) * .09; y = -.47 - rnd() * .04; z = -.02 + rnd() * .2; }
+      else { const u = rnd(), a = rnd() * 6.283; y = lerp(p.y0, p.y1, u); const taper = 1 - .15 * Math.abs(u - .5); x = Math.cos(a) * p.r * p.sx * taper; z = Math.sin(a) * p.r * p.sz * taper;
+        if (p.b === "spine" && y > .18 && y < .36 && Math.abs(Math.sin(a)) < .75) tg = 1; }      // ribs band (sides)
+      pos.push(x, y, z); bidx.push(bi[p.b]); sd.push(rnd()); tag.push(tg); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("bone", new THREE.Float32BufferAttribute(bidx, 1));
+  g.setAttribute("seed", new THREE.Float32BufferAttribute(sd, 1)); g.setAttribute("tag", new THREE.Float32BufferAttribute(tag, 1));
+  const U = { M: { value: names.map(() => new THREE.Matrix4()) }, col: { value: new THREE.Color(color) }, t: { value: 0 }, rib: { value: 0 }, ribCol: { value: new THREE.Color(0xff4040) }, op: { value: 1 } };
+  const mat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `uniform mat4 M[${names.length}]; uniform float t,rib; attribute float bone,seed,tag; varying float vS; varying float vR; varying float vT;
+      void main(){ vec4 w=M[int(bone+.5)]*vec4(position,1.); vec4 mv=viewMatrix*w; gl_Position=projectionMatrix*mv; vS=seed; vR=step(.5,tag)*step(tag,1.5)*rib; vT=tag;
+        gl_PointSize=(1.4+seed*1.6+vR*2.)*(3.2/-mv.z); }`,
+    fragmentShader: `uniform vec3 col,ribCol; uniform float t,op; varying float vS; varying float vR; varying float vT; void main(){ float d=length(gl_PointCoord-.5); if(d>.5)discard;
+      float fl=.75+.25*sin(t*6.+vS*40.); vec3 c=mix(col,ribCol,clamp(vR,0.,1.))*(.55+vR*1.4)*fl; gl_FragColor=vec4(c*smoothstep(.5,0.,d)*op,1.); }` });
+  const pts = new THREE.Points(g, mat); pts.frustumCulled = false;
+  const grp = new THREE.Group(); grp.add(root); grp.add(pts);
+  return { grp, B, U, names, update() { root.updateMatrixWorld(true); names.forEach((n, i) => U.M.value[i].copy(B[n].matrixWorld)); },
+    world(n, off = [0, 0, 0]) { return B[n].localToWorld(V(...off)); } };
+}
+// poses ------------------------------------------------------------------------------
+function pose(H, P) {   // P: partial rotation set {bone:[x,y,z]}
+  const def = { hips: [0, 0, 0], spine: [0, 0, 0], neck: [0, 0, 0], shL: [0, 0, .12], shR: [0, 0, -.12], elL: [0, 0, 0], elR: [0, 0, 0], wrL: [0, 0, 0], wrR: [0, 0, 0], hipL: [0, 0, 0], hipR: [0, 0, 0], knL: [0, 0, 0], knR: [0, 0, 0] };
+  for (const k in def) { const r = (P && P[k]) || def[k]; H.B[k].rotation.set(r[0], r[1], r[2]); }
+}
+const mixP = (a, b, k) => { const o = {}; for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) { const x = a[key] || [0, 0, 0], y = b[key] || [0, 0, 0]; o[key] = x.map((v, i) => lerp(v, y[i], k)); } return o; };
+const IDLE = { shL: [0, 0, .12], shR: [0, 0, -.12], elL: [-.15, 0, 0], elR: [-.15, 0, 0] };
+// right hand reaching across to the left ribs, fingers wiggling
+const SELF = (t) => ({ spine: [.08, -.1, 0], neck: [.22, -.3, 0], shR: [-.67, 0, .25], elR: [0, .16, 1.55], wrR: [.35 * Math.sin(t * 22), 0, 0], shL: [0, 0, .45], elL: [-.3, 0, 0] });
+const LAUGH = (t) => ({ spine: [.35 + .06 * Math.sin(t * 18), .15 * Math.sin(t * 5), .08 * Math.sin(t * 9)], neck: [-.25 + .1 * Math.sin(t * 17), 0, .1], shL: [-.6, 0, .9], elL: [-1.6, 0, 0], shR: [-.6, 0, -.9], elR: [-1.6, 0, 0],
+  hipL: [-.15, 0, 0], knL: [.25, 0, 0], hipR: [-.15, 0, 0], knR: [.25, 0, 0] });
+const TICKLER = (t) => ({ spine: [.15, 0, 0], shL: [-1.25, 0, .25], elL: [-.5, 0, 0], shR: [-1.25, 0, -.25], elR: [-.5, 0, 0], wrL: [.3 * Math.sin(t * 24), 0, 0], wrR: [.3 * Math.sin(t * 24 + 1), 0, 0] });
+const ROBOT = (t, drive) => ({ spine: [.05, 0, 0], shL: [-.85, 0, .15], elL: [-.6, 0, 0], wrL: [0, 0, 1.4], shR: [-.75, 0, -.2], elR: [-.75 - .12 * Math.sin(drive), 0, 0], wrR: [.2 * Math.sin(drive), 0, 0] });
+
+// ================= particle brain with a cerebellum region (from the brain episodes) =================
+function brainPts() {
+  reseed(5); const P = [], SD = [], RG = [];
+  const fold = (x, y, z) => .055 * Math.sin(x * 9 + Math.sin(z * 7) * 2) * Math.sin(z * 8 + Math.sin(y * 6) * 2) + .03 * Math.sin(y * 14 + x * 5);
+  for (let i = 0; i < 46000; i++) { let x, y, z, l; do { x = rnd() * 2 - 1; y = rnd() * 2 - 1; z = rnd() * 2 - 1; l = Math.hypot(x, y, z); } while (l > 1 || l < .1);
+    x /= l; y /= l; z /= l; const sdd = x >= 0 ? 1 : -1; const depth = i % 5 === 0 ? .55 + rnd() * .4 : 1; let r = (1 + fold(x, y, z)) * depth;
+    let px = x * .72 * r + sdd * .05, py = y * .78 * r, pz = z * r; if (py < -.35) py = -.35 + (py + .35) * .5; if (pz > .45 && py < -.2) continue;
+    const motor = Math.exp(-((pz + .05) ** 2) / .02) * smooth(.3, .7, py); P.push(px, py, pz); SD.push(rnd()); RG.push(motor > .3 ? 2 : 0); }
+  for (let i = 0; i < 9000; i++) { let x, y, z, l; do { x = rnd() * 2 - 1; y = rnd() * 2 - 1; z = rnd() * 2 - 1; l = Math.hypot(x, y, z); } while (l > 1 || l < .1);
+    x /= l; y /= l; z /= l; const r = 1 + .06 * Math.sin(y * 40); P.push(x * .52 * r, -.5 + y * .22 * r, .68 + z * .3 * r); SD.push(rnd()); RG.push(1); }
+  for (let i = 0; i < 1500; i++) { const u = rnd(), a = rnd() * 6.28, r = .08 * Math.sqrt(rnd()); P.push(Math.cos(a) * r, -.45 - u * .9, .35 + u * .12 + Math.sin(a) * r); SD.push(rnd()); RG.push(3); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("seed", new THREE.Float32BufferAttribute(SD, 1)); g.setAttribute("rg", new THREE.Float32BufferAttribute(RG, 1));
+  const U = { t: { value: 0 }, cer: { value: 0 }, mot: { value: 0 }, dim: { value: 0 } };
+  const mat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `attribute float seed,rg; uniform float t,cer,mot,dim; varying vec3 C; void main(){ vec4 mv=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mv;
+      float isC=step(.5,rg)*step(rg,1.5), isM=step(1.5,rg)*step(rg,2.5); float sp=step(.996,fract(seed*91.+t*.8));
+      vec3 base=vec3(.15,.45,1.)*(.36+sp)*(1.-dim*(1.-max(isC*cer,isM*mot)));
+      C=base+vec3(1.,.7,.2)*isC*cer*(.3+.15*sin(t*8.+seed*9.))+vec3(.4,.8,1.)*isM*mot*.7; gl_PointSize=(1.6+seed*1.6+(isC*cer+isM*mot)*1.4)*(4./-mv.z); }`,
+    fragmentShader: `varying vec3 C; void main(){ float d=length(gl_PointCoord-.5); if(d>.5)discard; gl_FragColor=vec4(C*smoothstep(.5,0.,d),1.); }` });
+  const p = new THREE.Points(g, mat); p.userData.U = U; return p;
+}
+// ================= overlay: tickle meter + waveforms =================
+function meter(v, a = 1, y = 1560) { const g = ov; g.save(); g.globalAlpha = a; g.font = "600 26px Mono"; g.fillStyle = "#ffb0b0"; g.textAlign = "left"; g.fillText("TICKLE FELT", 120, y - 18);
+  g.textAlign = "right"; g.fillStyle = "#fff"; g.font = "800 44px Mono"; g.fillText(Math.round(v) + "%", 960, y - 12);
+  g.fillStyle = "rgba(255,255,255,.12)"; g.beginPath(); g.roundRect(120, y, 840, 34, 17); g.fill();
+  const gr = g.createLinearGradient(120, 0, 960, 0); gr.addColorStop(0, "#ffd27a"); gr.addColorStop(1, "#ff3b3b"); g.fillStyle = gr; g.shadowColor = "#ff4040"; g.shadowBlur = 24 * v / 100;
+  g.beginPath(); g.roundRect(120, y, Math.max(34, 840 * v / 100), 34, 17); g.fill(); g.restore(); }
+function waves(t, k, lag = 0, a = 1) {   // k: 0..1 reveal; lag in seconds of the prediction
+  const g = ov, x0 = 110, x1 = 970, rows = [[560, "ACTUAL TOUCH", "#ff5a5a"], [760, "BRAIN'S PREDICTION", "#ffd27a"], [980, "WHAT YOU FEEL", "#ffffff"]];
+  g.save(); g.globalAlpha = a; g.fillStyle = "rgba(0,6,14,.62)"; g.beginPath(); g.roundRect(70, 440, 940, 640, 28); g.fill(); g.strokeStyle = "rgba(127,227,255,.35)"; g.lineWidth = 3; g.stroke();
+  const sig = x => Math.exp(-((x - .5) ** 2) / .02) * Math.sin(x * 60) ;
+  rows.forEach(([y, name, col], r) => { const vis = smooth(r * .3, r * .3 + .3, k); if (vis <= 0) return; g.globalAlpha = a * vis;
+    g.font = "600 24px Mono"; g.fillStyle = col; g.textAlign = "left"; g.fillText(name, x0, y - 62);
+    g.strokeStyle = col; g.lineWidth = 5; g.shadowColor = col; g.shadowBlur = 14; g.beginPath();
+    for (let i = 0; i <= 260; i++) { const u = i / 260; const s = sig(u); const p = -sig(u - lag);
+      const v = r === 0 ? s : r === 1 ? p : s + p * (lag > 0 ? 1 : .92); const yy = y - v * 46; i ? g.lineTo(x0 + u * (x1 - x0), yy) : g.moveTo(x0 + u * (x1 - x0), yy); } g.stroke(); g.shadowBlur = 0; });
+  g.restore(); }
+
+// ================= scenes =================
+function people(mode) {
+  const s = new THREE.Scene(); s.background = new THREE.Color(0x01040a); floorGrid(s); dust(s);
+  const A = hologram(0x48d8ff, 1); s.add(A.grp); const Bp = hologram(0xffa040, 2); Bp.U.value; s.add(Bp.grp); Bp.grp.visible = mode === "other";
+  const sparks = []; for (let i = 0; i < 26; i++) { const sp = sprite(0xff5050, .06, 0); s.add(sp); sparks.push([sp, rnd() * 6, rnd()]); }
+  const sig = []; for (let i = 0; i < 6; i++) { const sp = sprite(0xffe08a, .12, 0); s.add(sp); sig.push(sp); }
+  return { scene: s, frame(t) {
+    reset(); A.U.t.value = t; Bp.U.t.value = t; let tick = 5, look = { bloom: 1.1, bloomThreshold: .3, dof: false, vignette: .5 };
+    if (mode === "hook" || mode === "end") {
+      pose(A, mixP(IDLE, SELF(t), mode === "hook" ? 1 : smooth(.2, .8, t))); A.grp.rotation.y = -.2; A.U.rib.value = .25 + .1 * Math.sin(t * 20);
+      camLook([lerp(1.0, .85, t / DUR), 1.5, lerp(2.25, 2.0, t / DUR)], [0, 1.28, 0], 42); tick = 4 + 2 * Math.abs(Math.sin(t * 3));
+      label("L1", mode === "hook" ? "ATTEMPT #1" : "ATTEMPT #2", "cyan", 540, 230, smooth(.1, .4, t)); meter(tick, smooth(.2, .5, t));
+      // signal travelling hand -> brain
+      A.update(); const path = [A.world("wrR", [0, -.12, 0]), A.world("elR"), A.world("shR"), A.world("neck", [0, .05, 0]), A.world("neck", [0, .22, 0])];
+      sig.forEach((sp, i) => { const u = ((t * .9 + i / sig.length) % 1) * (path.length - 1); const k = Math.floor(u), f = u - k; sp.position.copy(path[k]).lerp(path[Math.min(k + 1, path.length - 1)], f); sp.material.opacity = .9; });
+      if (mode === "end") label("L2", "TRY AGAIN", "gold", 540, 1680, smooth(DUR * .4, DUR * .4 + .3, t));
+    }
+    if (mode === "other") {
+      pose(A, mixP(IDLE, LAUGH(t), smooth(.3, .8, t))); A.grp.rotation.y = .5; A.grp.position.set(-.35, 0, 0);
+      pose(Bp, TICKLER(t)); Bp.grp.rotation.y = -2.3; Bp.grp.position.set(.42, 0, .32); A.U.rib.value = smooth(.3, .7, t) * (1 + .3 * Math.sin(t * 25));
+      camLook([lerp(.25, .1, t / DUR), 1.45, lerp(3.2, 2.8, t / DUR)], [0, 1.2, 0], 44); tick = lerp(5, 100, easeOut(smooth(.3, 1.4, t)));
+      A.update(); const rib = A.world("spine", [.12, .27, 0]);
+      sparks.forEach(([sp, ph, k]) => { const u = (t * 2 + k) % 1; sp.position.copy(rib).add(V(Math.cos(ph) * u * .3, Math.sin(ph * 2) * u * .25, Math.sin(ph) * u * .3)); sp.material.opacity = (1 - u) * smooth(.3, .6, t); });
+      label("L1", "NO PREDICTION", "red", 540, 360, smooth(.4, .8, t)); label("L2", "FULL STRENGTH", "red", 540, 480, smooth(DUR * .55, DUR * .55 + .3, t)); meter(tick, 1);
+    }
+    A.update(); Bp.update(); return look;
+  } };
+}
+function brainScene(mode) {
+  const s = new THREE.Scene(); s.background = new THREE.Color(0x01040a); const br = brainPts(); s.add(br); dust(s, 500, 10);
+  const U = br.userData.U; const pulses = []; for (let i = 0; i < 2; i++) { const p = sprite(i ? 0xffd27a : 0x7fd8ff, .22, 0); s.add(p); pulses.push(p); }
+  const pred = new THREE.Mesh(new THREE.TorusGeometry(.5, .012, 8, 120), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0 })); pred.position.set(0, -.5, .68); pred.rotation.y = Math.PI / 2; s.add(pred);
+  return { scene: s, frame(t) {
+    reset(); U.t.value = t; br.rotation.y = -.25 + t * .05; let look = { bloom: 1.1, bloomThreshold: .45, dof: false, vignette: .5 };
+    if (mode === "sees") { camLook([lerp(4.6, 3.6, ease(clamp(t / DUR))), .5, lerp(1.3, 1.0, t / DUR)], [0, -.1, .1], 40); U.dim.value = 0;
+      label("L1", "YOUR BRAIN", "cyan", 540, 400, smooth(.2, .5, t)); label("L2", "SEES IT COMING", "gold", 540, 1480, smooth(.6, .9, t)); }
+    if (mode === "copy") { camLook([4.0, .4, .7], [0, -.2, .15], 40); U.mot.value = smooth(.2, .6, t); U.cer.value = smooth(DUR * .45, DUR * .55, t); U.dim.value = .35;
+      const m0 = V(.0, .7, -.05).applyAxisAngle(V(0, 1, 0), br.rotation.y), down = V(0, -1.4, .45).applyAxisAngle(V(0, 1, 0), br.rotation.y), cb = V(0, -.5, .68).applyAxisAngle(V(0, 1, 0), br.rotation.y);
+      const u1 = clamp((t - .6) / 1.2), u2 = clamp((t - DUR * .3) / 1.0);
+      pulses[0].position.copy(m0).lerp(down, ease(u1)); pulses[0].material.opacity = u1 > 0 && u1 < 1 ? 1 : 0;
+      pulses[1].position.copy(m0).lerp(cb, ease(u2)); pulses[1].material.opacity = u2 > 0 && u2 < 1 ? 1 : 0;
+      const pm = proj(m0.clone().add(V(0, .25, 0))), pc = proj(cb.clone().add(V(0, -.35, 0)));
+      label("L1", "MOVE COMMAND", "cyan", clamp(pm[0], 260, 820), pm[1] - 40, smooth(.3, .6, t)); label("L2", "COPY → CEREBELLUM", "gold", 540, 1640, smooth(DUR * .32, DUR * .32 + .3, t));
+      label("L3", "PREDICTS THE FEELING", "gold", 540, 1750, smooth(DUR * .62, DUR * .62 + .3, t)); }
+    if (mode === "cancel" || mode === "late") { camLook([3.2, .5, .9], [0, -.1, 0], 40); U.cer.value = 1; U.dim.value = .75; br.position.y = -1.1;
+      const lag = mode === "late" ? .2 : 0; waves(t, smooth(.1, DUR * .8, t), lag);
+      if (mode === "cancel") label("L1", "TURNED DOWN", "gold", 540, 1240, smooth(DUR * .75, DUR * .75 + .3, t));
+      else { label("L1", "PREDICTION 0.2 S LATE", "red", 540, 1240, smooth(.2, .5, t)); label("L2", "TOO SLOW TO CANCEL", "red", 540, 1360, smooth(DUR * .5, DUR * .5 + .3, t)); } }
+    return look;
+  } };
+}
+function robot() {
+  const s = new THREE.Scene(); s.background = new THREE.Color(0x01040a); floorGrid(s); dust(s);
+  const kl = new THREE.DirectionalLight(0xffffff, 2.6); kl.position.set(2, 4, 3); s.add(kl, new THREE.AmbientLight(0x406080, 1.0));
+  const A = hologram(0x48d8ff, 3); s.add(A.grp);
+  const metal = new THREE.MeshStandardMaterial({ color: 0xc8d2dc, metalness: .8, roughness: .28 }), dark = new THREE.MeshStandardMaterial({ color: 0x26303a, metalness: .5, roughness: .6 });
+  const table = new THREE.Mesh(new THREE.BoxGeometry(.5, .04, .4), dark); s.add(table); const leg = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .78, 12), dark); s.add(leg);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(.06, .075, .05, 32), metal); s.add(base);
+  const a1 = new THREE.Mesh(new THREE.CylinderGeometry(.018, .022, 1, 16), metal), a2 = new THREE.Mesh(new THREE.CylinderGeometry(.014, .018, 1, 16), metal); s.add(a1, a2);
+  const j = new THREE.Mesh(new THREE.SphereGeometry(.028, 16, 12), dark); s.add(j);
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(.022, 20, 14), new THREE.MeshStandardMaterial({ color: 0xffe6b0, roughness: .9, emissive: 0x402800 })); s.add(tip); const tg = sprite(0xffd27a, .12, .6); s.add(tg);
+  const ctl = new THREE.Object3D();
+  const seg = (m, p, q) => { const d = q.clone().sub(p); m.position.copy(p).add(q).multiplyScalar(.5); m.scale.set(1, d.length(), 1); m.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize()); };
+  return { scene: s, frame(t) {
+    reset(); A.U.t.value = t; const delayMs = Math.round(200 * smooth(DUR * .35, DUR * .62, t));
+    pose(A, { spine: [.08, 0, 0], neck: [.25, 0, 0], shL: [-1.15, 0, .05], elL: [-.25, 0, 0], wrL: [0, -1.5, 0], shR: [-.9, 0, -.25], elR: [-.6, 0, 0], wrR: [.25 * Math.sin(t * 7), 0, 0] }); A.update();
+    const palm = A.world("wrL", [0, -.07, 0]); const hand = A.world("wrR", [0, -.09, 0]); ctl.position.copy(hand);
+    const B = V(palm.x + .38, .8, palm.z + .02); table.position.set(B.x, .78, B.z); leg.position.set(B.x, .39, B.z); base.position.copy(B).setY(.825);
+    const lagT = t - delayMs / 1000; const target = palm.clone().add(V(.05 * Math.sin(lagT * 7), .03, .03 * Math.cos(lagT * 7))); const elbow = B.clone().add(V(0, .32, .02));
+    seg(a1, base.position, elbow); j.position.copy(elbow); seg(a2, elbow, target); tip.position.copy(target); tg.position.copy(target);
+    camLook([lerp(-.75, -.6, t / DUR), 1.5, lerp(1.55, 1.35, t / DUR)], [palm.x + .12, palm.y + .1, palm.z], 40);
+    const felt = lerp(5, 88, smooth(DUR * .4, DUR * .75, t));
+    label("L1", "THE TICKLE ROBOT<small>REAL EXPERIMENT · 1999</small>", "cyan", 540, 360, smooth(.2, .5, t));
+    ov.save(); ov.font = "800 64px Mono"; ov.textAlign = "center"; ov.fillStyle = delayMs > 0 ? "#ffd27a" : "#fff"; ov.shadowColor = "#ff9a00"; ov.shadowBlur = delayMs > 0 ? 24 : 0;
+    ov.fillText(`DELAY  ${delayMs} ms`, 540, 560); ov.restore(); meter(felt, smooth(.3, .6, t));
+    return { bloom: 1.0, bloomThreshold: .45, dof: false, vignette: .5 };
+  } };
+}
+const S = { hook: () => people("hook"), sees: () => brainScene("sees"), copy: () => brainScene("copy"), cancel: () => brainScene("cancel"), other: () => people("other"), robot: () => robot(), late: () => brainScene("late"), end: () => people("end") }[SEG]();
+window.renderAt = t => { ov.clearRect(0, 0, 1080, 1920); const look = S.frame(t); st.render(S.scene, t, look); };
+window.DURATION = DUR;
+await document.fonts.ready; window.renderAt(0); window.READY = true;
+</script></body></html>
