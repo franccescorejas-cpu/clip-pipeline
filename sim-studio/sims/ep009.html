@@ -111,7 +111,7 @@ S.cells = async () => { const s = new THREE.Scene(); s.background = new THREE.Co
       m.position.copy(cox.position).addScaledVector(d, u * 7); m.rotation.set(t * 1.3 + i, t + i, 0); m.visible = on; m.scale.setScalar(.085 * smooth(0, .15, u)); });
     cox.rotation.y = t * .25; cam(V(lerp(2.5, 1.2, t / DUR), lerp(1.8, 1.0, t / DUR), lerp(11, 8.5, ease(t / DUR))), V(1.4, .2, 0), 44);
     const cp = proj(cox.position.clone().add(V(0, -1.9, 0)));
-    label("L1", "DAMAGED CELL", "red", 540, 400, smooth(C.damaged, C.damaged + .3, t)); label("L2", "COX ENZYME", "mag", clamp(cp[0], 300, 780), Math.min(cp[1], 1250), smooth(C.damaged + 1, C.damaged + 1.3, t));
+    label("L1", "DAMAGED CELL", "red", 540, 400, smooth(C.damaged, C.damaged + .3, t)); label("L2", "COX ENZYME", "mag", clamp(cp[0], 300, 780), Math.min(cp[1], 1120), smooth(C.damaged + 1, C.damaged + 1.3, t));
     label("L3", "PROSTAGLANDINS", "mag", 540, 1680, smooth(C.pg, C.pg + .3, t));
     return { bloom: 1.1, bloomThreshold: .45, focus: 9, aperture: .0025, maxblur: .008, vignette: .55 }; } }; };
 async function nerveEnd(mode) { const s = new THREE.Scene(); s.background = new THREE.Color(0x07020a); s.fog = new THREE.FogExp2(0x14040c, .04); lights(s);
