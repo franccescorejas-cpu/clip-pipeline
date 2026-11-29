@@ -1,0 +1,200 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>EP009 Painkiller</title>
+<style>
+@font-face{font-family:Bricolage;src:url(/node_modules/@fontsource/bricolage-grotesque/files/bricolage-grotesque-latin-800-normal.woff2) format("woff2");font-weight:800}
+@font-face{font-family:Mono;src:url(/node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-800-normal.woff2) format("woff2");font-weight:800}
+@font-face{font-family:Mono;src:url(/node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-600-normal.woff2) format("woff2");font-weight:600}
+html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:#000}
+#stage{position:absolute;inset:0}
+.lab{position:absolute;font:800 46px Bricolage,sans-serif;color:#fff;white-space:nowrap;transform:translate(-50%,-50%);letter-spacing:.02em;padding:8px 22px;border-radius:14px;opacity:0}
+.lab small{display:block;font:600 22px Mono,monospace;letter-spacing:.2em;text-align:center;opacity:.85}
+.gold{color:#ffd27a;border:3px solid rgba(255,190,80,.85);background:rgba(60,35,0,.45);text-shadow:0 0 18px rgba(255,180,60,.9);box-shadow:0 0 30px rgba(255,170,40,.35)}
+.mag{color:#ffd0ec;border:3px solid rgba(255,80,170,.85);background:rgba(60,0,35,.45);text-shadow:0 0 18px rgba(255,80,170,.9);box-shadow:0 0 30px rgba(255,60,160,.35)}
+.cyan{color:#dff8ff;border:3px solid rgba(127,227,255,.85);background:rgba(0,40,60,.45);text-shadow:0 0 18px rgba(127,227,255,.9);box-shadow:0 0 30px rgba(127,227,255,.3)}
+.red{color:#ffd0d0;border:3px solid rgba(255,90,90,.9);background:rgba(70,0,0,.5);text-shadow:0 0 18px rgba(255,80,80,.9);box-shadow:0 0 30px rgba(255,60,60,.35)}
+#zoom{position:absolute;left:64px;top:96px;font:600 24px Mono,monospace;letter-spacing:.16em;color:rgba(200,235,255,.85);text-shadow:0 0 10px rgba(0,0,0,.8)}
+#zoom b{font:800 30px Mono,monospace;color:#fff;letter-spacing:.04em}
+canvas#ov{position:absolute;inset:0}
+</style></head><body>
+<div id="stage"></div><canvas id="ov" width="1080" height="1920"></canvas>
+<div id="zoom"></div>
+<div class="lab" id="L1"></div><div class="lab" id="L2"></div><div class="lab" id="L3"></div>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { ease, easeOut, lerp, rnd, reseed } from "/engine/core.js";
+import { bioStage, cues, pharmaMat, proteinSurface, ballStick, chainMolecule, cell, nerve, dust, lights, xrayWindow, GLOW, V, smooth, clamp } from "/engine/bio.js";
+const Q = new URLSearchParams(location.search); const SEG = Q.get("seg"); const DUR = +Q.get("dur");
+const st = bioStage(document.getElementById("stage")); const ov = document.getElementById("ov").getContext("2d"); const $ = id => document.getElementById(id);
+function label(id, html, cls, x, y, a) { const e = $(id); e.className = "lab " + cls; e.innerHTML = html; e.style.left = x + "px"; e.style.top = y + "px"; e.style.opacity = a; e.style.transform = `translate(-50%,-50%) scale(${.9 + .1 * a})`; }
+function reset() { for (const i of ["L1", "L2", "L3"]) $(i).style.opacity = 0; ov.clearRect(0, 0, 1080, 1920); }
+function zoom(txt) { $("zoom").innerHTML = `MAGNIFICATION <b>${txt}</b>`; }
+function cam(pos, tgt, fov = 40) { st.camera.position.copy(pos); st.camera.lookAt(tgt); st.camera.fov = fov; st.camera.updateProjectionMatrix(); st.camera.updateMatrixWorld(); }
+const proj = v => { const p = v.clone().project(st.camera); return [(p.x + 1) / 2 * 1080, (1 - p.y) / 2 * 1920]; };
+const sprite = (col, s, op = 1) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false })); m.scale.setScalar(s); return m; };
+function meter(v, a = 1, title = "NERVE SENSITIVITY", y = 1640) { const g = ov; g.save(); g.globalAlpha = a; g.font = "600 26px Mono"; g.fillStyle = "#ffb8d0"; g.textAlign = "left"; g.fillText(title, 120, y - 18);
+  g.textAlign = "right"; g.fillStyle = "#fff"; g.font = "800 44px Mono"; g.fillText(Math.round(v) + "%", 960, y - 12);
+  for (let i = 0; i < 24; i++) { const on = i / 24 < v / 100; g.fillStyle = on ? `hsl(${330 - i * 6},95%,${55 + i}%)` : "rgba(255,255,255,.1)"; if (on) { g.shadowColor = "#ff3b8a"; g.shadowBlur = 14; } else g.shadowBlur = 0;
+    g.beginPath(); g.roundRect(120 + i * 35.4, y, 28, 40, 6); g.fill(); } g.restore(); }
+const COX = await (await fetch("/assets/pdb/COX2A.json")).json(); const IBU = COX.atoms.filter(a => a[6]);
+const PAL = [0x2ec4ff, 0xff3d9a, 0x7cff6b];
+
+// ---------------- glass body with vessel network ----------------
+function glassBody(s) {
+  const g = new THREE.Group(); const U = { op: { value: 1 } };
+  const mat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    vertexShader: `varying vec3 vN; varying vec3 vV; void main(){ vec4 mv=modelViewMatrix*vec4(position,1.); vV=-mv.xyz; vN=normalMatrix*normal; gl_Position=projectionMatrix*mv; }`,
+    fragmentShader: `uniform float op; varying vec3 vN; varying vec3 vV; void main(){ float fr=pow(1.-abs(dot(normalize(vN),normalize(vV))),2.6); gl_FragColor=vec4(vec3(.35,.75,1.)*(.02+fr*.6)*op,1.); }` });
+  const part = (geo, p, r = [0, 0, 0]) => { const m = new THREE.Mesh(geo, mat); m.position.set(...p); m.rotation.set(...r); g.add(m); };
+  part(new THREE.SphereGeometry(.13, 48, 32), [0, 1.66, 0]); part(new THREE.CapsuleGeometry(.05, .08, 8, 24), [0, 1.5, 0]);
+  const torso = new THREE.CapsuleGeometry(.17, .42, 12, 40); torso.scale(1.25, 1, .72); part(torso, [0, 1.17, 0]);
+  for (const sd of [1, -1]) { part(new THREE.CapsuleGeometry(.05, .3, 8, 24), [sd * .27, 1.24, 0], [0, 0, sd * .12]); part(new THREE.CapsuleGeometry(.042, .28, 8, 24), [sd * .31, .93, .03], [-.1, 0, sd * .05]);
+    part(new THREE.CapsuleGeometry(.075, .4, 8, 24), [sd * .1, .62, 0]); part(new THREE.CapsuleGeometry(.055, .38, 8, 24), [sd * .1, .2, 0]); }
+  // vessels: paths from the heart / gut to every limb and the head
+  reseed(12); const ends = [[0, 1.7, 0], [.33, .78, .04], [-.33, .78, .04], [.1, .02, .04], [-.1, .02, .04], [.2, 1.3, .05], [-.2, 1.3, .05], [0, .92, .1]]; const paths = [];
+  for (let k = 0; k < 26; k++) { const e = ends[k % ends.length]; const start = V(.02, 1.22, .05); const pts = [start]; const end = V(e[0] + (rnd() - .5) * .05, e[1] + (rnd() - .5) * .08, e[2] + (rnd() - .5) * .04);
+    for (let i = 1; i <= 5; i++) { const u = i / 5; pts.push(start.clone().lerp(end, u).add(V((rnd() - .5) * .04, (rnd() - .5) * .04, (rnd() - .5) * .03))); } paths.push(new THREE.CatmullRomCurve3(pts)); }
+  const vU = { t: { value: 0 }, gold: { value: 0 } };
+  const vmat = new THREE.ShaderMaterial({ uniforms: vU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader: `uniform float t,gold; varying vec2 vUv; void main(){ float flow=.5+.5*sin(vUv.x*40.-t*6.); float fill=step(vUv.x,gold);
+      vec3 c=mix(vec3(.9,.15,.2)*.35,vec3(1.,.62,.12)*(.45+.4*flow),fill); gl_FragColor=vec4(c,1.); }` });
+  paths.forEach(c => g.add(new THREE.Mesh(new THREE.TubeGeometry(c, 60, .006, 8), vmat)));
+  const inj = sprite(0xff2a3a, .35, 1); inj.position.set(-.1, .07, .06); g.add(inj); const inj2 = sprite(0xff6a6a, .12, 1); inj2.position.copy(inj.position); g.add(inj2);
+  const stomach = sprite(0xffb020, .18, 0); stomach.position.set(.05, 1.05, .08); g.add(stomach);
+  s.add(g); return { g, U, vU, inj, inj2, stomach };
+}
+// ---------------- scenes ----------------
+const S = {};
+S.hook = async () => { const s = new THREE.Scene(); s.background = new THREE.Color(0x0a0310); s.fog = new THREE.FogExp2(0x2a0618, .018); lights(s);
+  const pts = []; for (let i = 0; i <= 6; i++) pts.push(V(Math.sin(i * .7) * .8 + i * .2, Math.cos(i * .5) * .5 - .6 + i * .12, -i * 3)); pts.push(V(1.9, .5, -20)); const N = nerve(pts, { r: .45 }); s.add(N);
+  const core = new THREE.Mesh(new THREE.SphereGeometry(1.6, 32, 24), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, .25, .45), fog: false })); core.position.set(2.6, .9, -22); s.add(core);
+  for (let i = 0; i < 7; i++) { const c = cell(1.3, 0xff2a4a, { nucleus: 0xff2a4a }); c.position.set(2.6 + Math.cos(i) * 3.2, .9 + Math.sin(i * 1.3) * 2.2, -22 + Math.sin(i * 2.1) * 2.5); s.add(c); }
+  const inj = sprite(0xff2040, 16, .9); inj.material.fog = false; inj.position.copy(core.position); s.add(inj); const inj2 = sprite(0xffb0c0, 8, 1); inj2.material.fog = false; inj2.position.copy(inj.position); s.add(inj2);
+  const cells = []; reseed(3); for (let i = 0; i < 9; i++) { const c = cell(1.4 + rnd(), i % 2 ? 0x3a6cff : 0xff3d9a); c.position.set((rnd() > .5 ? 1 : -1) * (5 + rnd() * 5), (rnd() - .5) * 10, -10 - rnd() * 26); s.add(c); cells.push(c); }
+  const ibus = []; for (let i = 0; i < 6; i++) { const m = ballStick(IBU.slice(0, 15), { scale: .26, emissive: 1.8 }); s.add(m); ibus.push(m); }
+  dust(s, { n: 1200, spread: 50, col: 0xff8ab0, size: .08 });
+  return { scene: s, frame(t) { reset(); zoom("×10,000"); const u = t / DUR; const z = lerp(0, -12, ease(u));
+    const p = N.userData.curve.getPointAt(clamp((-z + 2) / 22, 0, 1)); cam(V(p.x + 1.8, p.y + 1.1, z + 3), core.position, 50);
+    N.userData.U.t.value = t; N.userData.U.heat.value = .7; const pl = N.userData.U.pulses.value; for (let i = 0; i < 8; i++) pl[i] = 1 - ((t * .55 + i / 8) % 1);
+    cells.forEach((c, i) => { c.userData.U.t.value = t + i; c.rotation.y = t * .1 + i; });
+    ibus.forEach((m, i) => { m.position.set(Math.sin(i * 2.1) * 2.2 + Math.sin(t + i) * .3, Math.cos(i * 1.7) * 1.6, z - 2 - i * 3); m.rotation.set(t * (.6 + i * .2), t * .8, i); });
+    inj.material.opacity = .75 + .2 * Math.sin(t * 9); core.scale.setScalar(1 + .12 * Math.sin(t * 9));
+    label("L1", "INJURY", "red", 540, 470, smooth(.5, .9, t));
+    return { bloom: .8, bloomThreshold: .7, focus: st.camera.position.distanceTo(core.position) * .8, aperture: .0015, maxblur: .006, vignette: .6, ao: false }; } }; };
+async function bodyScene(mode) { const s = new THREE.Scene(); s.background = new THREE.Color(0x020812); dust(s, { n: 500, spread: 8, size: .02 });
+  const B = glassBody(s); const C = cues({ every: DUR * .55, diff: DUR * .35, hurts: DUR * .75 });
+  return { scene: s, frame(t) { reset(); zoom("×1"); B.vU.t.value = t; B.g.rotation.y = -.35 + t * .08;
+    let gold = 0, injA = 1;
+    if (mode === "body") { gold = easeOut(smooth(C.every - .4, C.every + 1.2, t)); B.stomach.material.opacity = smooth(.2, .6, t);
+      label("L1", "IBUPROFEN", "gold", 540, 420, smooth(.2, .5, t)); label("L2", "EVERYWHERE", "gold", 540, 1680, smooth(C.every, C.every + .3, t)); }
+    else { gold = 1; injA = 1 - smooth(C.diff, C.diff + 1.2, t); label("L1", "BLOCKED EVERYWHERE", "gold", 540, 420, smooth(.1, .4, t));
+      label("L2", "RELIEF FELT HERE", "cyan", 540, 1680, smooth(C.hurts - .2, C.hurts + .2, t)); }
+    B.vU.gold.value = gold; B.inj.material.color.setRGB(lerp(.2, 1, injA), lerp(.6, .16, injA), lerp(1, .23, injA)); B.inj.material.opacity = .65 + .3 * Math.sin(t * 8) * injA;
+    B.inj2.material.opacity = .9 * injA;
+    cam(V(lerp(1.3, 1.1, t / DUR), 1.05, lerp(3.4, 3.1, t / DUR)), V(0, .9, 0), 40);
+    return { bloom: .9, bloomThreshold: .5, dof: false, vignette: .5, ao: false }; } }; }
+S.body = () => bodyScene("body"); S.body2 = () => bodyScene("body2");
+S.cells = async () => { const s = new THREE.Scene(); s.background = new THREE.Color(0x05030c); s.fog = new THREE.FogExp2(0x0b0618, .05); lights(s);
+  const C = cues({ damaged: DUR * .25, pg: DUR * .7 });
+  const cs = []; reseed(8); const pos = [[0, 0, 0], [-4.5, 2.5, -4], [4.6, -1.8, -5], [-3.6, -4.4, -3], [4.2, 4.6, -7], [-6, -.5, -9], [1.5, -5.6, -8]];
+  pos.forEach((p, i) => { const c = cell(i === 0 ? 2.6 : 2.2, i === 0 ? 0xff5a7a : (i % 2 ? 0x2ec4ff : 0x7a5cff)); c.position.set(...p); s.add(c); cs.push(c); });
+  const cox = await proteinSurface("COX2A", [0xb06bff]); cox.scale.setScalar(.035); cox.position.set(2.2, .4, 1.4); s.add(cox);
+  const AA = chainMolecule("AA"), PG = chainMolecule("PG"); const aas = [], pgs = [];
+  for (let i = 0; i < 6; i++) { const m = ballStick(AA, { scale: .07, glow: 0xffd040, emissive: .6 }); s.add(m); aas.push(m); }
+  for (let i = 0; i < 14; i++) { const m = ballStick(PG.map(a => [...a.slice(0, 3), a[3] === "C" ? "C" : "O"]), { scale: .085, glow: 0xff2a9a, emissive: 1.4 }); m.children.forEach(ch => { if (ch.material && ch.material.color && ch.material.emissive) { ch.material.color.set(0xff3da0); ch.material.emissive.set(0xff1a8a); } }); s.add(m); pgs.push(m); }
+  dust(s, { n: 900, spread: 30, col: 0xc08aff, size: .06 });
+  return { scene: s, frame(t) { reset(); zoom("×5,000");
+    cs.forEach((c, i) => { c.userData.U.t.value = t + i; c.rotation.y = t * .08 + i; }); cs[0].userData.U.tear.value = smooth(C.damaged, C.damaged + .8, t);
+    aas.forEach((m, i) => { const u = clamp((t - C.damaged - i * .25) / 1.6); m.position.copy(V(1.8, .2, .4)).lerp(cox.position, ease(u)); m.position.y += Math.sin(t * 2 + i) * .2; m.rotation.set(t + i, t * .7, i); m.visible = u > 0 && u < 1; });
+    pgs.forEach((m, i) => { const u = ((t - C.pg + 1.2) * .35 + i / pgs.length) % 1; const on = t > C.pg - 1.2; const d = V(Math.cos(i * 2.4), Math.sin(i * 1.7) * .8, Math.sin(i * 2.4) * .6).normalize();
+      m.position.copy(cox.position).addScaledVector(d, u * 7); m.rotation.set(t * 1.3 + i, t + i, 0); m.visible = on; m.scale.setScalar(.085 * smooth(0, .15, u)); });
+    cox.rotation.y = t * .25; cam(V(lerp(2.5, 1.2, t / DUR), lerp(1.8, 1.0, t / DUR), lerp(11, 8.5, ease(t / DUR))), V(1.4, .2, 0), 44);
+    const cp = proj(cox.position.clone().add(V(0, -1.9, 0)));
+    label("L1", "DAMAGED CELL", "red", 540, 400, smooth(C.damaged, C.damaged + .3, t)); label("L2", "COX ENZYME", "mag", clamp(cp[0], 300, 780), Math.min(cp[1], 1250), smooth(C.damaged + 1, C.damaged + 1.3, t));
+    label("L3", "PROSTAGLANDINS", "mag", 540, 1680, smooth(C.pg, C.pg + .3, t));
+    return { bloom: 1.1, bloomThreshold: .45, focus: 9, aperture: .0025, maxblur: .008, vignette: .55 }; } }; };
+async function nerveEnd(mode) { const s = new THREE.Scene(); s.background = new THREE.Color(0x07020a); s.fog = new THREE.FogExp2(0x14040c, .04); lights(s);
+  const C = cues({ volume: DUR * .55, down: DUR * .55 });
+  const branches = []; reseed(21); for (let b = 0; b < 4; b++) { const pts = [V(0, -14, 0), V(0, -6, 0)]; const a = b * 1.57 + .4; for (let i = 1; i <= 4; i++) pts.push(V(Math.cos(a) * i * 1.1 + (rnd() - .5) * .5, -6 + i * 2.2, Math.sin(a) * i * 1.1 + (rnd() - .5) * .5));
+    const n = nerve(pts, { r: b === 0 ? .3 : .22 }); s.add(n); branches.push(n); }
+  const PG = chainMolecule("PG"); const pgs = [];
+  for (let i = 0; i < 16; i++) { const m = ballStick(PG, { scale: .06, glow: 0xff2a9a, emissive: 1.4 }); m.children.forEach(ch => { if (ch.material && ch.material.emissive) { ch.material.color.set(0xff3da0); ch.material.emissive.set(0xff1a8a); } }); s.add(m); pgs.push(m); }
+  const cellsBg = []; for (let i = 0; i < 6; i++) { const c = cell(2.2, i % 2 ? 0x2ec4ff : 0x7a5cff, { op: .6 }); c.position.set((rnd() - .5) * 18, (rnd() - .5) * 14 + 2, -8 - rnd() * 8); s.add(c); cellsBg.push(c); }
+  dust(s, { n: 900, spread: 36, col: 0xff8ab0, size: .06 });
+  return { scene: s, frame(t) { reset(); zoom("×2,000"); let sens;
+    if (mode === "volume") sens = lerp(18, 96, easeOut(smooth(C.volume - .5, C.volume + 1.2, t))); else sens = lerp(96, 18, easeOut(smooth(C.down - .4, C.down + 1.2, t)));
+    const heat = (sens - 18) / 78; const rate = .35 + heat * 1.4;
+    branches.forEach((n, b) => { n.userData.U.t.value = t; n.userData.U.heat.value = heat; const pl = n.userData.U.pulses.value; for (let i = 0; i < 8; i++) pl[i] = i < 2 + heat * 6 ? 1 - ((t * rate + i / 8 + b * .13) % 1) : -1; });
+    pgs.forEach((m, i) => { const b = branches[i % 4].userData.curve; const tgt = b.getPointAt(.55 + (i % 4) * .1); const from = tgt.clone().add(V(Math.sin(i) * 4, Math.cos(i * 1.3) * 3, 3));
+      const u = mode === "volume" ? easeOut(smooth(.2 + i * .08, 1.4 + i * .08, t)) : 1; m.position.copy(from).lerp(tgt.clone().add(V(.35, 0, .35)), u); m.rotation.set(t + i, t * .7, i); m.visible = mode === "volume" || t < C.down; });
+    cellsBg.forEach((c, i) => c.userData.U.t.value = t + i);
+    cam(V(lerp(5.5, 4.6, t / DUR), lerp(2.6, 3.2, t / DUR), lerp(10, 8.8, t / DUR)), V(0, -.5, 0), 46);
+    meter(sens, smooth(.1, .4, t));
+    if (mode === "volume") label("L1", "VOLUME: UP", "mag", 540, 420, smooth(C.volume, C.volume + .3, t)); else label("L1", "VOLUME: DOWN", "cyan", 540, 420, smooth(C.down, C.down + .3, t));
+    return { bloom: .8, bloomThreshold: .65, focus: 9.5, aperture: .002, maxblur: .007, vignette: .55 }; } }; }
+S.volume = () => nerveEnd("volume"); S.end = () => nerveEnd("end");
+S.brain = async () => { const s = new THREE.Scene(); s.background = new THREE.Color(0x04020a);
+  reseed(5); const P = []; const fold = (x, y, z) => .055 * Math.sin(x * 9 + Math.sin(z * 7) * 2) * Math.sin(z * 8 + Math.sin(y * 6) * 2);
+  for (let i = 0; i < 52000; i++) { let x, y, z, l; do { x = rnd() * 2 - 1; y = rnd() * 2 - 1; z = rnd() * 2 - 1; l = Math.hypot(x, y, z); } while (l > 1 || l < .1); x /= l; y /= l; z /= l;
+    const r = (1 + fold(x, y, z)) * (i % 5 ? 1 : .6 + rnd() * .35); let py = y * .78 * r; if (py < -.35) py = -.35 + (py + .35) * .5; P.push(x * .72 * r + Math.sign(x) * .05, py, z * r); }
+  const bg = new THREE.BufferGeometry(); bg.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); const BU = { red: { value: 0 }, t: { value: 0 } };
+  const pts = new THREE.Points(bg, new THREE.ShaderMaterial({ uniforms: BU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `uniform float red,t; varying vec3 C; void main(){ vec4 mv=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mv; float w=.5+.5*sin(length(position)*18.-t*10.);
+      C=mix(vec3(.2,.45,1.)*.75,vec3(1.,.15,.25)*(.5+w*.8),red); gl_PointSize=(2.2+red*w*2.)*(4./-mv.z); }`,
+    fragmentShader: `varying vec3 C; void main(){ float d=length(gl_PointCoord-.5); if(d>.5)discard; gl_FragColor=vec4(C*smoothstep(.5,0.,d),1.); }` })); s.add(pts);
+  const nv = nerve([V(0, -6, 2), V(0, -3.5, 1.4), V(0, -1.6, .6), V(0, -.6, .2)], { r: .12 }); s.add(nv); const C = cues({ pain: DUR * .65 });
+  return { scene: s, frame(t) { reset(); zoom("×1"); BU.t.value = t; BU.red.value = smooth(C.pain - .2, C.pain + .3, t); pts.rotation.y = -.5 + t * .1;
+    nv.userData.U.t.value = t; nv.userData.U.heat.value = 1; const pl = nv.userData.U.pulses.value; for (let i = 0; i < 8; i++) pl[i] = ((t * 1.4 + i / 8) % 1);
+    cam(V(lerp(3.4, 2.8, t / DUR), .2, lerp(3.6, 3.0, t / DUR)), V(0, -.6, 0), 42);
+    label("L1", "PAIN", "red", 540, 420, smooth(C.pain, C.pain + .25, t));
+    return { bloom: 1.3, bloomThreshold: .3, dof: false, vignette: .5, ao: false, flash: .25 * smooth(C.pain - .05, C.pain, t) * (1 - smooth(C.pain, C.pain + .35, t)) }; } }; };
+S.jam = async () => { const s = new THREE.Scene(); s.background = new THREE.Color(0x030512); lights(s, { k: 3.4 });
+  const C = cues({ slips: DUR * .25, jams: DUR * .75 }); const SC = .1; st.renderer.localClippingEnabled = true;
+  const cox = await proteinSurface("COX2A", [0xb06bff]); cox.scale.setScalar(SC); s.add(cox);
+  const ch = V(...COX.channel).normalize(); const ibuC = IBU.slice(0, 15).reduce((a, x) => a.add(V(x[0], x[1], x[2])), V(0, 0, 0)).divideScalar(15).multiplyScalar(SC);
+  const side = ch.clone().cross(V(0, 1, 0)).normalize(); if (side.length() < .1) side.set(1, 0, 0);
+  const camDir = side.clone().multiplyScalar(.9).add(V(0, .25, 0)).add(ch.clone().multiplyScalar(.25)).normalize();
+  const plane = new THREE.Plane(camDir.clone().negate(), 0); plane.constant = camDir.dot(ibuC) + .35;   // keep everything behind the plane through the pocket
+  const XR = xrayWindow(cox, { radius: .95, rimCol: 0xffc060 });
+  const capGlow = sprite(0xff4ab0, 7, .18); capGlow.position.copy(ibuC); s.add(capGlow);
+  const ibu = ballStick(IBU.slice(0, 15), { scale: SC * 2.1, glow: 0xffb020, emissive: 2.6 }); ibu.userData.glow.scale.setScalar(5); s.add(ibu);
+  const shade = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: 0x000000, transparent: true, opacity: 0, depthWrite: false, depthTest: true })); shade.scale.setScalar(2.6); s.add(shade);
+  const PG = chainMolecule("PG"); const pgs = []; for (let i = 0; i < 4; i++) { const m = ballStick(PG, { scale: .035, glow: 0xff2a9a, emissive: 1.4 }); m.children.forEach(c2 => { if (c2.material && c2.material.emissive) { c2.material.color.set(0xff3da0); c2.material.emissive.set(0xff1a8a); } }); s.add(m); pgs.push(m); }
+  const lock = sprite(0xffe0a0, 3.2, 0); lock.position.copy(ibuC); s.add(lock); dust(s, { n: 700, spread: 40, col: 0x9fb8ff, size: .05 });
+  const mouth = ibuC.clone().addScaledVector(ch, 3.2);
+  return { scene: s, frame(t) { reset(); zoom("×2,000,000");
+    const u = ease(smooth(C.slips, C.jams, t)); ibu.position.copy(ibuC).addScaledVector(ch, lerp(8, 0, u)); ibu.rotation.set((1 - u) * t * 1.4, (1 - u) * t, 0);
+    const shake = .03 * Math.max(0, 1 - Math.abs(t - C.jams) * 5); cox.position.set(Math.sin(t * 50) * shake, 0, 0);
+    lock.material.opacity = .95 * smooth(C.jams - .05, C.jams + .08, t) * (1 - .6 * smooth(C.jams + .2, C.jams + 1.2, t));
+    pgs.forEach((m, i) => { const p = ((t * .45 + i / 4) % 1); m.position.copy(mouth).addScaledVector(ch.clone().add(V(Math.cos(i * 2.3) * .6, Math.sin(i * 1.9) * .6, 0)).normalize(), p * 5); m.rotation.set(t + i, t, 0); m.visible = t < C.jams || p < (t - C.jams) * .4; });
+    const camP = ibuC.clone().addScaledVector(camDir, lerp(9.5, 7.2, ease(t / DUR))); cam(camP, ibuC.clone().addScaledVector(ch, lerp(2.2, .3, ease(smooth(C.slips, C.jams + .3, t)))).add(V(0, -.5, 0)), 42);
+    const xon = t > C.slips + (C.jams - C.slips) * .55 ? 1 : 0; XR.update(st.camera, ibuC, xon); shade.position.copy(ibuC).addScaledVector(camDir, -.9); shade.material.opacity = .85 * xon;
+    const lp = proj(ibuC); label("L1", "COX ENZYME", "mag", 540, 400, smooth(.1, .4, t)); label("L2", "IBUPROFEN", "gold", 540, 1680, smooth(C.slips, C.slips + .3, t));
+    label("L3", "JAMMED", "gold", 540, 1210, smooth(C.jams, C.jams + .2, t));
+    return { bloom: .8, bloomThreshold: .6, focus: camP.distanceTo(ibuC), aperture: .0015, maxblur: .007, vignette: .5 }; } }; };
+S.stomach = async () => { const s = new THREE.Scene(); s.background = new THREE.Color(0x050608); s.fog = new THREE.FogExp2(0x0a0c10, .04); lights(s, { rimA: 0x40ffc0 });
+  const C = cues({ stomach: DUR * .1, protect: DUR * .55 });
+  const cellM = pharmaMat(0xd84a7a, { rim: .6, rough: .45, clear: .4 }); const cells = new THREE.Group(); s.add(cells);
+  for (let x = -9; x <= 9; x++) for (let z = -3; z <= 1; z++) { const m = new THREE.Mesh(new THREE.CapsuleGeometry(.42, 2.4, 8, 20), cellM); m.position.set(x * .92 + (z % 2) * .46, -1.6, z * .92); cells.add(m);
+    const n = new THREE.Mesh(new THREE.SphereGeometry(.22, 16, 12), pharmaMat(0x7a5cff, { rim: 1 })); n.position.set(m.position.x, -2.4, m.position.z); cells.add(n); }
+  const mucusU = { t: { value: 0 }, thick: { value: 1 } };
+  const mucus = new THREE.Mesh(new THREE.BoxGeometry(20, 1.6, 6, 120, 8, 40), new THREE.ShaderMaterial({ uniforms: mucusU, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `uniform float t,thick; varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){ vec3 p=position; p.y=(p.y+.8)*thick-.8+.12*sin(p.x*1.3+t)*step(0.,position.y); vP=p;
+      vec4 mv=modelViewMatrix*vec4(p,1.); vV=-mv.xyz; vN=normalMatrix*normal; gl_Position=projectionMatrix*mv; }`,
+    fragmentShader: `uniform float t; varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){ float fr=pow(1.-abs(dot(normalize(vN),normalize(vV))),2.); float b=.6+.4*sin(vP.x*3.+t)*sin(vP.z*4.-t*.7);
+      gl_FragColor=vec4(vec3(.25,1.,.75)*(.1+fr*.5)*b,1.); }` })); mucus.position.y = .6; s.add(mucus);
+  const acid = []; reseed(4); for (let i = 0; i < 70; i++) { const a = sprite(0xffa020, .28, .9); a.userData.p = V((rnd() - .5) * 18, 3 + rnd() * 5, (rnd() - .5) * 5); s.add(a); acid.push(a); }
+  dust(s, { n: 600, spread: 30, col: 0x9fffd8, size: .05 });
+  return { scene: s, frame(t) { reset(); zoom("×1,000"); mucusU.t.value = t; const thin = smooth(C.protect, C.protect + 1.4, t); mucusU.thick.value = lerp(1, .25, thin);
+    acid.forEach((a, i) => { const p = a.userData.p; a.position.set(p.x + Math.sin(t + i) * .3, p.y - thin * 2.4 + Math.sin(t * 1.3 + i) * .2, p.z); });
+    cam(V(lerp(-2, -1, t / DUR), lerp(4.2, 3.6, t / DUR), lerp(11, 9.5, t / DUR)), V(0, .2, 0), 44);
+    label("L1", "STOMACH LINING", "cyan", 540, 400, smooth(C.stomach, C.stomach + .3, t)); label("L2", "STOMACH ACID", "gold", 540, 520, smooth(C.stomach + .6, C.stomach + .9, t));
+    label("L3", "PROTECTIVE LAYER THINS", "red", 540, 1680, smooth(C.protect + .3, C.protect + .6, t));
+    return { bloom: .7, bloomThreshold: .7, focus: 10, aperture: .0018, maxblur: .006, vignette: .55 }; } }; };
+
+const scene = await S[SEG]();
+window.renderAt = t => { ov.clearRect(0, 0, 1080, 1920); const look = scene.frame(t); st.render(scene.scene, t, look); };
+window.DURATION = DUR;
+await document.fonts.ready; window.renderAt(0); window.READY = true;
+</script></body></html>

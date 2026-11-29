@@ -4,3 +4,5 @@ sim-studio/voice/models/
 clipper/models/
 *.wav
 __pycache__/
+sim-studio/node_modules
+clipper/models

@@ -1,2 +1,3 @@
 *.cif.gz
 *_surf.json
+!COX2A_surf.json
